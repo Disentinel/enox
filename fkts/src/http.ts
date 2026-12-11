@@ -168,8 +168,7 @@ export function createServer(node: FktsNode): http.Server {
       }
 
       // An event from outside (src/hooks.ts): proven by its hook's secret, it becomes the node's own facts.
-      if (p.startsWith('/hook/')) {
-        if (method !== 'POST') return send(res, 405, { error: 'method_not_allowed', message: 'a hook is POSTed' });
+      if (method === 'POST' && p.startsWith('/hook/')) {
         const facts = hookFacts(node.dataDir, p.slice('/hook/'.length), req.headers, raw!);
         const r = await node.signAsSelf(facts);
         return send(res, 202, { admitted: !r.held, facts: facts.length, digest: r.receipt.digest });

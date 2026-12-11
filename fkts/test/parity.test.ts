@@ -31,7 +31,8 @@ test('every operation in the table is reachable with the same name and schema ov
       assert.equal(r.exists, !isLocal(o), `POST /op/${o.name} ${isLocal(o) ? 'must not' : 'must'} exist`);
     }
     // Candidates the table does not produce: every path-like literal in the source.
-    const allowed: RegExp[] = [/^(GET|POST) \/mcp$/];
+    // (A hook is no operation: the outside POSTs its events there, proven by the hook's secret, src/hooks.ts.)
+    const allowed: RegExp[] = [/^(GET|POST) \/mcp$/, /^POST \/hook\/[^/]+$/];
     for (const o of network) {
       allowed.push(new RegExp(`^POST /op/${o.name}$`));
       if (o.http) allowed.push(new RegExp(`^${o.http.method} ${o.http.path.replace(/[.]/g, '\\.').replace(/:[a-z]+/g, '[^/]+')}$`));
