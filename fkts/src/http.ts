@@ -11,6 +11,7 @@
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
 import { Refusal } from './facts.ts';
+import { hookFacts } from './hooks.ts';
 import { handleRpc } from './mcp.ts';
 import { serveOAuth } from './oauth.ts';
 import { callOp, isLocal, OPS, viewQuery, type Ctx, type Op } from './ops.ts';
@@ -164,6 +165,13 @@ export function createServer(node: FktsNode): http.Server {
         const replies = (await Promise.all((Array.isArray(msg) ? msg : [msg]).map((m) => handleRpc(ctx(caller, agent, session), m, 'network')))).filter((r) => r !== null);
         if (replies.length === 0) { res.writeHead(202).end(); return; }
         return send(res, 200, Array.isArray(msg) ? replies : replies[0]);
+      }
+
+      // An event from outside (src/hooks.ts): proven by its hook's secret, it becomes the node's own facts.
+      if (method === 'POST' && p.startsWith('/hook/')) {
+        const facts = hookFacts(node.dataDir, p.slice('/hook/'.length), req.headers, raw!);
+        const r = await node.signAsSelf(facts);
+        return send(res, 202, { admitted: !r.held, facts: facts.length, digest: r.receipt.digest });
       }
 
       let op: Op | undefined;

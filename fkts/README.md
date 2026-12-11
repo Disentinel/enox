@@ -552,6 +552,38 @@ whose key signed batches there (the embedder executor). A batch that cannot be
 signed again (another node's identity mirrored in, a rotated key) refuses the
 whole migration and is named. See `scripts/migrate.ts`.
 
+## 13. Triggers from outside: hooks, and a library kept from Git
+
+An event from outside (a push to Git, a timer) becomes the node's own facts,
+and what it starts is a rule: an `intent` to an executor (section 9's
+subscription wakes the executor at once). A hook is set up on the node's disk,
+never by a fact, so its secret stays unreadable:
+
+```sh
+mkdir -p "$FKTS_DATA/hooks"
+echo '{"secret": "<at least 16 characters>", "keep": ["ref", "after"]}' > "$FKTS_DATA/hooks/git.json"
+```
+
+`POST /hook/git` signed `X-Hub-Signature-256: sha256=<HMAC-SHA256 of the body>`
+(GitHub's webhook form; a timer can sign the same way) is admitted as
+`{source: "hook:git:<delivery>", relation: "hook:git", target: <X-GitHub-Event>}`
+and one `hook:<path>` fact for each kept path of the body; a bad signature is
+401, an unknown hook 404. A rule then says what follows:
+
+```
+intent(Sha, "mgmt.example.org", "rescan", Sha) :- edge(F, E, "hook:git", "push"), edge(G, E, "hook:ref", "refs/heads/main"), edge(H, E, "hook:after", Sha).
+```
+
+`scripts/library.ts` keeps a ROFL library on a node with Git as its source
+(its header has the verbs): `watch` is the executor of that intent, which
+resets its clone to origin/main and maps the library's files into the
+identity's rules (`sync`, at least hourly without a hook); its data files go
+the same way, each fact a rule with no body, so the book is what Git holds
+(the @mgmt library and its project's facts: 628 rules, 0.24 s); an edit made on the
+node (`edit`) runs at once and derives `intent(…, "add_to_git" | "drop_from_git", …)`
+until Git holds it; `to-git --push` does those as a pull request; an edit whose
+clause Git changed meanwhile is `PREFIX_conflict`.
+
 ## Known defects (found while writing this guide)
 
 1. Fixed: running `stdio` beside `serve` on one data directory used to fork the

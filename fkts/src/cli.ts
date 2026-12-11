@@ -189,7 +189,9 @@ async function runOp(op: Op, args: Record<string, unknown>, data: string, url: s
   return 0;
 }
 
-main(process.argv.slice(2)).then((code) => process.exit(code), (e: Error) => {
+// Exit once what was written has left: a pipe takes 64 KB at a time, and an exit before it drains cuts the answer.
+const exit = (code: number) => process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+main(process.argv.slice(2)).then(exit, (e: Error) => {
   process.stderr.write(`fkts: ${e.message}\n`);
-  process.exit(1);
+  exit(1);
 });
