@@ -162,3 +162,18 @@ test('a mirrored rule does not run until the reader trusts its author for rules,
     assert.deepEqual(await knowers(b.url), ['sam']);
   } finally { await a.stop(); await b.stop(); }
 });
+
+test('an aggregate reads its literals from the books a rule names, a fact of the rules lives in its author\'s book', async () => {
+  const { n, alice } = await setup('agg');
+  try {
+    const ask = async (q: string) => ((await post(n.url, '/ask', { query: q }, { as: alice })).body.rows as { cells: unknown[] }[]).map((r) => r.cells);
+    await publish(n.url, alice, [
+      rule('per', 'staff(O, N) :- edge[@bob](F, P, "works_at", O), N is count(Q : edge[@bob](G, Q, "works_at", O)).'),
+      rule('big', 'size_word(big).'),
+      rule('top', 'largest(O) :- staff(O, N), size_word(W), M is max(K : staff(_, K)), N = M.'),
+    ], () => n.clock.t);
+    assert.deepEqual((await ask('staff(O, N)')).sort(), [['acme', 2], ['osdl', 1]]);
+    assert.deepEqual(await ask('largest(O)'), [['acme']]);
+    assert.deepEqual(await ask('size_word(W)'), [['big']]);
+  } finally { await n.stop(); }
+});
