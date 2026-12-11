@@ -3,6 +3,9 @@
 //   library.ts rows PREFIX OUTDIR LIB.rofl... -- DATA.rofl...   the data as rows (rows.jsonl), once, to publish by hand
 //   library.ts sync PREFIX REPO FILE... [--executor NAME]       the scanner: the files at REPO as they are, mapped into this
 //                                                               identity's rules; edits made on the node lie over them
+//   library.ts watch PREFIX REPO FILE... [--executor NAME]      sync again each time a rule derives intent(K, <this identity>,
+//                                                               "rescan", Sha) (a hook, src/hooks.ts), and at least hourly:
+//                                                               REPO is a clone this verb owns, reset to origin/main
 //   library.ts edit PREFIX REPO FILE [--add CLAUSE] [--drop CLAUSE]   an edit made on the node, before Git has it
 //   library.ts to-git PREFIX REPO [--push]                      the executor: the intents addressed to this identity done as a
 //                                                               commit (sync --executor names it, by default sync's own
@@ -22,7 +25,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { ask, publish } from '../src/client.ts';
+import { ask, httpCaller, publish } from '../src/client.ts';
 import { LocalIdentity } from '../src/identity.ts';
 import { RESULT } from '../src/executor.ts';
 import type { Fact } from '../src/facts.ts';
@@ -259,6 +262,30 @@ async function toGit(prefix: string, repo: string, push: boolean) {
   console.error(`to-git: ${done.length} done -> ${result}`);
 }
 
+async function watch(prefix: string, repo: string, files: string[], executor?: string) {
+  const url = URL_(), id = me();
+  const call = httpCaller(url, id);
+  const q = `intent(K, ${JSON.stringify(id.name)}, "rescan", S)`;
+  const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
+  let last = 0;
+  for (;;) {
+    // Woken by the node's delta the moment a rule derives a rescan; at the latest after a minute.
+    try { await call('subscribe', { query: q, wait: 60 }); } catch (e) { console.error(`watch: ${(e as Error).message}`); await new Promise((r) => setTimeout(r, 10_000)); }
+    const done = new Set((await ask(url, { query: `edge(F, K, ${JSON.stringify(RESULT)}, V)` }, id) as { rows: { identity: string; cells: string[] }[] }).rows
+      .filter((r) => r.identity === id.name).map((r) => String(r.cells[1])));
+    const todo = (await ask(url, { query: q }, id) as { rows: { cells: string[] }[] }).rows.map((r) => String(r.cells[0])).filter((k) => !done.has(k));
+    if (!todo.length && Date.now() - last < 3_600_000) continue;
+    try {
+      git('fetch', '-q', 'origin', 'main'); git('reset', '-q', '--hard', 'origin/main');
+      await sync(prefix, repo, files, executor);
+      const head = git('rev-parse', 'HEAD');
+      if (todo.length) await publish(url, id, todo.map((k) => fact(k, RESULT, head, 'results')));
+      last = Date.now();
+      console.error(`watch: scanned ${head} for ${todo.length ? todo.join(', ') : 'the hour'}`);
+    } catch (e) { console.error(`watch: ${(e as Error).message}`); }
+  }
+}
+
 function rows(prefix: string, out: string, libs: string[], data: string[]) {
   const lib = library(prefix, libs.map((f) => ({ file: f, text: fs.readFileSync(f, 'utf8') })));
   const facts: Fact[] = [];
@@ -282,6 +309,7 @@ const [verb, prefix, ...rest] = process.argv.slice(2);
 const flag = (n: string) => { const i = rest.indexOf(n); return i < 0 ? undefined : rest.splice(i, 2)[1]; };
 if (verb === 'rows') { const cut = rest.indexOf('--'); rows(prefix!, rest[0]!, rest.slice(1, cut), rest.slice(cut + 1)); }
 else if (verb === 'sync') { const ex = flag('--executor'); await sync(prefix!, rest[0]!, rest.slice(1), ex); }
+else if (verb === 'watch') { const ex = flag('--executor'); await watch(prefix!, rest[0]!, rest.slice(1), ex); }
 else if (verb === 'edit') { const add = flag('--add'), drop = flag('--drop'); await edit(prefix!, rest[0]!, rest[1]!, add, drop); }
 else if (verb === 'to-git') await toGit(prefix!, rest[0]!, rest.includes('--push'));
 else { console.error('library.ts rows|sync|edit|to-git PREFIX ... (see the header)'); process.exit(2); }

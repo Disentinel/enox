@@ -282,6 +282,30 @@
    "kind": "store",
    "match": ".writeFileSync(",
    "why": "code: the engine's program list and the corpus text it settles, in a throwaway directory"
+  },
+  {
+   "file": "src/hooks.ts",
+   "kind": "who",
+   "match": "createHmac",
+   "why": "hooks (r_hooks): an event from outside proves itself by its hook's shared secret, the only way a sender that holds no FKTS key can"
+  },
+  {
+   "file": "src/hooks.ts",
+   "kind": "who",
+   "match": "timingSafeEqual",
+   "why": "hooks (r_hooks): an event from outside proves itself by its hook's shared secret, the only way a sender that holds no FKTS key can (compared in constant time)"
+  },
+  {
+   "file": "src/hooks.ts",
+   "kind": "who",
+   "match": "headers['x-github-delivery']",
+   "why": "hooks: the sender's delivery id names the event (a fact's source), it proves nothing"
+  },
+  {
+   "file": "src/hooks.ts",
+   "kind": "who",
+   "match": "headers['x-github-event']",
+   "why": "hooks: the sender's event kind is the fact's target, it proves nothing"
   }
  ]
 }
