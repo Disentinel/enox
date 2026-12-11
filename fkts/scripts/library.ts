@@ -1,10 +1,12 @@
 // A ROFL library kept on a node, with Git as its source.
 //
 //   library.ts rows PREFIX OUTDIR LIB.rofl... -- DATA.rofl...   the data as rows (rows.jsonl), once, to publish by hand
-//   library.ts sync PREFIX REPO FILE...                         the scanner: the files at REPO as they are, mapped into this
+//   library.ts sync PREFIX REPO FILE... [--executor NAME]       the scanner: the files at REPO as they are, mapped into this
 //                                                               identity's rules; edits made on the node lie over them
 //   library.ts edit PREFIX REPO FILE [--add CLAUSE] [--drop CLAUSE]   an edit made on the node, before Git has it
-//   library.ts to-git PREFIX REPO [--push]                      the executor: this identity's intents done as a commit
+//   library.ts to-git PREFIX REPO [--push]                      the executor: the intents addressed to this identity done as a
+//                                                               commit (sync --executor names it, by default sync's own
+//                                                               identity; another one reads them by a grant of the book)
 //
 // The identity is FKTS_DATA's, the node FKTS_URL's. Every relation of the
 // library gets PREFIX (no name meets the node's own: live, intent).
@@ -137,7 +139,7 @@ async function standing(url: string, id: LocalIdentity): Promise<Set<string>> {
   return new Set(r.rows.filter((x) => x.identity === id.name && Number(x.cells[2]) > 0).map((x) => String(x.cells[0])));
 }
 
-async function sync(prefix: string, repo: string, files: string[]) {
+async function sync(prefix: string, repo: string, files: string[], executor?: string) {
   const url = URL_(), id = me();
   const on = await standing(url, id);
   const rules = (await mine(url, id, 'fkts:rule')).filter((r) => on.has(r.F));
@@ -165,7 +167,7 @@ async function sync(prefix: string, repo: string, files: string[]) {
     want.push(fact(f.file, `${prefix}:in_git`, t, `${prefix}-git`));
     if (!dropped.has(t)) want.push(fact(`${prefix}:lib:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-rules`));
   }
-  for (const t of [...decodeRules(prefix, shape, lib.words), ...syncRules(prefix, id.name)]) want.push(fact(`${prefix}:gen:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-gen`));
+  for (const t of [...decodeRules(prefix, shape, lib.words), ...syncRules(prefix, executor ?? id.name)]) want.push(fact(`${prefix}:gen:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-gen`));
   const key = (f: { S: string; T: string }) => `${f.S}\u0000${f.T}`;
   const have = new Set([...rules, ...inGit].map(key));
   const keep = new Set(want.map((f) => key({ S: f.source, T: f.target })));
@@ -266,7 +268,7 @@ function rows(prefix: string, out: string, libs: string[], data: string[]) {
 const [verb, prefix, ...rest] = process.argv.slice(2);
 const flag = (n: string) => { const i = rest.indexOf(n); return i < 0 ? undefined : rest.splice(i, 2)[1]; };
 if (verb === 'rows') { const cut = rest.indexOf('--'); rows(prefix!, rest[0]!, rest.slice(1, cut), rest.slice(cut + 1)); }
-else if (verb === 'sync') await sync(prefix!, rest[0]!, rest.slice(1));
+else if (verb === 'sync') { const ex = flag('--executor'); await sync(prefix!, rest[0]!, rest.slice(1), ex); }
 else if (verb === 'edit') { const add = flag('--add'), drop = flag('--drop'); await edit(prefix!, rest[0]!, rest[1]!, add, drop); }
 else if (verb === 'to-git') await toGit(prefix!, rest[0]!, rest.includes('--push'));
 else { console.error('library.ts rows|sync|edit|to-git PREFIX ... (see the header)'); process.exit(2); }
