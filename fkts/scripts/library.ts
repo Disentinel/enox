@@ -25,7 +25,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { ask, httpCaller, publish } from '../src/client.ts';
+import { httpCaller, publish } from '../src/client.ts';
 import { LocalIdentity } from '../src/identity.ts';
 import { RESULT } from '../src/executor.ts';
 import type { Fact } from '../src/facts.ts';
@@ -90,14 +90,25 @@ function me(): LocalIdentity {
 const URL_ = () => process.env.FKTS_URL ?? 'http://127.0.0.1:7380';
 
 /** This identity's current facts of a relation, all pages: [id, source, target, perspective, confidence]. */
+type Row = { identity: string; cells: (string | number)[] };
+/** Every row of an answer, page by page, all of one state of the log (an answer is cut at 1000 rows by default). */
+async function rowsOf(url: string, id: LocalIdentity, query: string, perspective?: string): Promise<Row[]> {
+  const call = httpCaller(url, id);
+  const base = { query, limit: 10_000, ...(perspective ? { perspective } : {}) };
+  let r = await call('ask', base) as { rows: Row[]; head?: string; cursor?: string };
+  const rows = [...r.rows];
+  while (r.cursor) {
+    r = await call('ask', { ...base, cursor: r.cursor, ...(r.head ? { at: r.head } : {}) }) as typeof r;
+    rows.push(...r.rows);
+  }
+  return rows;
+}
 async function mine(url: string, id: LocalIdentity, relation: string, perspective?: string): Promise<{ F: string; S: string; T: string }[]> {
-  const r = await ask(url, { query: `edge(F, S, ${JSON.stringify(relation)}, T)`, ...(perspective ? { perspective } : {}) }, id) as { rows: { identity: string; cells: string[] }[] };
-  return r.rows.filter((x) => x.identity === id.name).map((x) => ({ F: String(x.cells[0]), S: String(x.cells[1]), T: String(x.cells[2]) }));
+  return (await rowsOf(url, id, `edge(F, S, ${JSON.stringify(relation)}, T)`, perspective)).filter((x) => x.identity === id.name).map((x) => ({ F: String(x.cells[0]), S: String(x.cells[1]), T: String(x.cells[2]) }));
 }
 /** Which of this identity's facts stand now (current, confidence above 0). */
 async function standing(url: string, id: LocalIdentity): Promise<Set<string>> {
-  const r = await ask(url, { query: 'asserted(F, P, C, S)' }, id) as { rows: { identity: string; cells: (string | number)[] }[] };
-  return new Set(r.rows.filter((x) => x.identity === id.name && Number(x.cells[2]) > 0).map((x) => String(x.cells[0])));
+  return new Set((await rowsOf(url, id, 'asserted(F, P, C, S)')).filter((x) => x.identity === id.name && Number(x.cells[2]) > 0).map((x) => String(x.cells[0])));
 }
 
 async function sync(prefix: string, repo: string, files: string[], executor?: string) {
@@ -111,7 +122,7 @@ async function sync(prefix: string, repo: string, files: string[], executor?: st
   const dropped = new Set(drops.map((d) => d.T));
 
   // Rows an earlier import left (perspective PREFIX): the data is in Git now, so they go.
-  const rows = (await ask(url, { query: 'edge(F, S, R, T)', perspective: prefix }, id) as { rows: { identity: string; cells: string[] }[] }).rows
+  const rows = (await rowsOf(url, id, 'edge(F, S, R, T)', prefix))
     .filter((x) => x.identity === id.name && on.has(String(x.cells[0]))).map((x) => fact(String(x.cells[1]), String(x.cells[2]), String(x.cells[3]), prefix, 0));
 
   const want: Fact[] = [];
@@ -155,14 +166,14 @@ async function toGit(prefix: string, repo: string, push: boolean) {
   // Its intents not yet answered, and those whose pull request was closed without landing: done again.
   const gh = (...a: string[]) => execFileSync('gh', a, { encoding: 'utf8' }).trim();
   const results = new Map<string, string[]>();
-  for (const r of (await ask(url, { query: `edge(F, K, ${JSON.stringify(RESULT)}, V)` }, id) as { rows: { identity: string; cells: string[] }[] }).rows) {
+  for (const r of (await rowsOf(url, id, `edge(F, K, ${JSON.stringify(RESULT)}, V)`))) {
     if (r.identity === id.name) results.set(String(r.cells[1]), [...(results.get(String(r.cells[1])) ?? []), String(r.cells[2])]);
   }
   const dropped = (v: string) => {
     const m = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(v);
     return m !== null && push && gh('api', `repos/${m[1]}/pulls/${m[2]}`, '--jq', '[.state, .merged] | join(" ")') === 'closed false';
   };
-  const asked = (await ask(url, { query: `intent(K, ${JSON.stringify(id.name)}, Kind, In)` }, id) as { rows: { cells: (string | number)[] }[] }).rows;
+  const asked = (await rowsOf(url, id, `intent(K, ${JSON.stringify(id.name)}, Kind, In)`));
   const todo = asked.map((r) => ({ key: String(r.cells[0]), kind: String(r.cells[1]), input: r.cells[2]! }))
     .filter((it) => (results.get(it.key) ?? []).every(dropped));
   if (!todo.length) { console.error('to-git: nothing to do'); return; }
@@ -218,12 +229,12 @@ async function watch(prefix: string, repo: string, files: string[], executor?: s
   const q = `intent(K, ${JSON.stringify(id.name)}, "rescan", S)`;
   const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
   let last = 0;
-  for (;;) {
-    // Woken by the node's delta the moment a rule derives a rescan; at the latest after a minute.
-    try { await call('subscribe', { query: q, wait: 60 }); } catch (e) { console.error(`watch: ${(e as Error).message}`); await new Promise((r) => setTimeout(r, 10_000)); }
-    const done = new Set((await ask(url, { query: `edge(F, K, ${JSON.stringify(RESULT)}, V)` }, id) as { rows: { identity: string; cells: string[] }[] }).rows
+  for (let first = true; ; first = false) {
+    // Woken by the node's delta the moment a rule derives a rescan; at the latest after a minute. At the start, what waits already.
+    if (!first) try { await call('subscribe', { query: q, wait: 60 }); } catch (e) { console.error(`watch: ${(e as Error).message}`); await new Promise((r) => setTimeout(r, 10_000)); }
+    const done = new Set((await rowsOf(url, id, `edge(F, K, ${JSON.stringify(RESULT)}, V)`))
       .filter((r) => r.identity === id.name).map((r) => String(r.cells[1])));
-    const todo = (await ask(url, { query: q }, id) as { rows: { cells: string[] }[] }).rows.map((r) => String(r.cells[0])).filter((k) => !done.has(k));
+    const todo = (await rowsOf(url, id, q)).map((r) => String(r.cells[0])).filter((k) => !done.has(k));
     if (!todo.length && Date.now() - last < 3_600_000) continue;
     try {
       git('fetch', '-q', 'origin', 'main'); git('reset', '-q', '--hard', 'origin/main');
