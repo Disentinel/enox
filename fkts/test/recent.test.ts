@@ -20,7 +20,7 @@ test('recent_activity with and without a limit agrees on its first rows, and a w
     const lines = [
       ...Array.from({ length: 40 }, (_, i) => ({ _type: 'node', id: E(i), node_type: 'concept', domain: 'd', label: `N${i}` })),
       ...Array.from({ length: 39 }, (_, i) => ({ _type: 'edge', from: E(i), to: E(i + 1), rel: `r${i % 3}`, confidence: 1, created_at: '2026-09-29T10:00:00.000Z',
-        ...(i % 4 === 0 ? {} : { updated_at: i === 7 ? '2026-12-01T00:00:00.000Z' : `2026-09-${String(20 + (i % 9)).padStart(2, '0')}T10:00:00.000Z` }) })),
+        ...(i % 4 === 0 ? {} : { updated_at: i === 7 ? '2099-01-01T00:00:00.000Z' : `2026-09-${String(20 + (i % 9)).padStart(2, '0')}T10:00:00.000Z` }) })),
     ].map((x) => JSON.stringify(x)).join('\n');
     await importEnox(httpCaller(a.url, a.me, () => a.clock.t), a.me, lines, { now: () => a.clock.t });
     const op = async (name: string, args: Record<string, unknown>) => (await post(a.url, `/op/${name}`, args)).body as unknown;
