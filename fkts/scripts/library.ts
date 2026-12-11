@@ -26,7 +26,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { httpCaller, publish } from '../src/client.ts';
-import { LocalIdentity } from '../src/identity.ts';
+import { bookOf, LocalIdentity } from '../src/identity.ts';
 import { RESULT } from '../src/executor.ts';
 import type { Fact } from '../src/facts.ts';
 
@@ -91,9 +91,11 @@ const URL_ = () => process.env.FKTS_URL ?? 'http://127.0.0.1:7380';
 
 /** This identity's current facts of a relation, all pages: [id, source, target, perspective, confidence]. */
 type Row = { identity: string; cells: (string | number)[] };
-/** Every row of an answer, page by page, all of one state of the log (an answer is cut at 1000 rows by default). */
-async function rowsOf(url: string, id: LocalIdentity, query: string, perspective?: string): Promise<Row[]> {
+/** Every row of an answer, page by page, all of one state of the log (an answer is cut at 1000 rows by default).
+ *  `own` asks this identity's book alone, not every book a grant opens (the node's own is the whole world). */
+async function rowsOf(url: string, id: LocalIdentity, query: string, perspective?: string, own = false): Promise<Row[]> {
   const call = httpCaller(url, id);
+  if (own) query = query.replace(/^([a-z_]+)\(/, `$1[${bookOf(id.name)}](`);
   const base = { query, limit: 10_000, ...(perspective ? { perspective } : {}) };
   let r = await call('ask', base) as { rows: Row[]; head?: string; cursor?: string };
   const rows = [...r.rows];
@@ -104,11 +106,11 @@ async function rowsOf(url: string, id: LocalIdentity, query: string, perspective
   return rows;
 }
 async function mine(url: string, id: LocalIdentity, relation: string, perspective?: string): Promise<{ F: string; S: string; T: string }[]> {
-  return (await rowsOf(url, id, `edge(F, S, ${JSON.stringify(relation)}, T)`, perspective)).filter((x) => x.identity === id.name).map((x) => ({ F: String(x.cells[0]), S: String(x.cells[1]), T: String(x.cells[2]) }));
+  return (await rowsOf(url, id, `edge(F, S, ${JSON.stringify(relation)}, T)`, perspective, true)).filter((x) => x.identity === id.name).map((x) => ({ F: String(x.cells[0]), S: String(x.cells[1]), T: String(x.cells[2]) }));
 }
 /** Which of this identity's facts stand now (current, confidence above 0). */
 async function standing(url: string, id: LocalIdentity): Promise<Set<string>> {
-  return new Set((await rowsOf(url, id, 'asserted(F, P, C, S)')).filter((x) => x.identity === id.name && Number(x.cells[2]) > 0).map((x) => String(x.cells[0])));
+  return new Set((await rowsOf(url, id, 'asserted(F, P, C, S)', undefined, true)).filter((x) => x.identity === id.name && Number(x.cells[2]) > 0).map((x) => String(x.cells[0])));
 }
 
 async function sync(prefix: string, repo: string, files: string[], executor?: string) {
@@ -122,7 +124,7 @@ async function sync(prefix: string, repo: string, files: string[], executor?: st
   const dropped = new Set(drops.map((d) => d.T));
 
   // Rows an earlier import left (perspective PREFIX): the data is in Git now, so they go.
-  const rows = (await rowsOf(url, id, 'edge(F, S, R, T)', prefix))
+  const rows = (await rowsOf(url, id, 'edge(F, S, R, T)', prefix, true))
     .filter((x) => x.identity === id.name && on.has(String(x.cells[0]))).map((x) => fact(String(x.cells[1]), String(x.cells[2]), String(x.cells[3]), prefix, 0));
 
   const want: Fact[] = [];
@@ -166,7 +168,7 @@ async function toGit(prefix: string, repo: string, push: boolean) {
   // Its intents not yet answered, and those whose pull request was closed without landing: done again.
   const gh = (...a: string[]) => execFileSync('gh', a, { encoding: 'utf8' }).trim();
   const results = new Map<string, string[]>();
-  for (const r of (await rowsOf(url, id, `edge(F, K, ${JSON.stringify(RESULT)}, V)`))) {
+  for (const r of (await rowsOf(url, id, `edge(F, K, ${JSON.stringify(RESULT)}, V)`, undefined, true))) {
     if (r.identity === id.name) results.set(String(r.cells[1]), [...(results.get(String(r.cells[1])) ?? []), String(r.cells[2])]);
   }
   const dropped = (v: string) => {
@@ -232,7 +234,7 @@ async function watch(prefix: string, repo: string, files: string[], executor?: s
   for (let first = true; ; first = false) {
     // Woken by the node's delta the moment a rule derives a rescan; at the latest after a minute. At the start, what waits already.
     if (!first) try { await call('subscribe', { query: q, wait: 60 }); } catch (e) { console.error(`watch: ${(e as Error).message}`); await new Promise((r) => setTimeout(r, 10_000)); }
-    const done = new Set((await rowsOf(url, id, `edge(F, K, ${JSON.stringify(RESULT)}, V)`))
+    const done = new Set((await rowsOf(url, id, `edge(F, K, ${JSON.stringify(RESULT)}, V)`, undefined, true))
       .filter((r) => r.identity === id.name).map((r) => String(r.cells[1])));
     const todo = (await rowsOf(url, id, q)).map((r) => String(r.cells[0])).filter((k) => !done.has(k));
     if (!todo.length && Date.now() - last < 3_600_000) continue;
