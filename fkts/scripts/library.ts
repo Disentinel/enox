@@ -1,8 +1,8 @@
 // A ROFL library kept on a node, with Git as its source.
 //
-//   library.ts rows PREFIX OUTDIR LIB.rofl... -- DATA.rofl...   the data as rows (rows.jsonl), once, to publish by hand
 //   library.ts sync PREFIX REPO FILE... [--executor NAME]       the scanner: the files at REPO as they are, mapped into this
-//                                                               identity's rules; edits made on the node lie over them
+//                                                               identity's rules (a fact of a data file is a rule with no
+//                                                               body); edits made on the node lie over them
 //   library.ts watch PREFIX REPO FILE... [--executor NAME]      sync again each time a rule derives intent(K, <this identity>,
 //                                                               "rescan", Sha) (a hook, src/hooks.ts), and at least hourly:
 //                                                               REPO is a clone this verb owns, reset to origin/main
@@ -52,18 +52,6 @@ export function clauses(text: string): { text: string; from: number; to: number 
   }
   return res;
 }
-function args(s: string): string[] {
-  const out: string[] = []; let cur = '', inStr = false, d = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i]!;
-    if (inStr) { cur += c; if (c === '\\') cur += s[++i] ?? ''; else if (c === '"') inStr = false; continue; }
-    if (c === '"') inStr = true;
-    if (c === '(') d++; if (c === ')') d--;
-    if (c === ',' && d === 0) { out.push(cur.trim()); cur = ''; continue; }
-    cur += c;
-  }
-  out.push(cur.trim()); return out;
-}
 const STR = /"(?:[^"\\]|\\.)*"/g;
 const isLib = (c: string) => !/^edb\(/.test(c) && !/^library\(/.test(c);
 
@@ -76,37 +64,7 @@ function library(prefix: string, files: { file: string; text: string }[], extra:
   }
   const ren = (c: string) => c.replace(/"(?:[^"\\]|\\.)*"|(?<![A-Za-z0-9_])([a-z][A-Za-z0-9_]*)(?=\s*\()/g, (m, n) => (n && names.has(n) ? `${prefix}_${n}` : m));
   const back = (c: string) => c.replace(new RegExp(`"(?:[^"\\\\]|\\\\.)*"|(?<![A-Za-z0-9_])${prefix}_([a-z][A-Za-z0-9_]*)(?=\\s*\\()`, 'g'), (m, n) => n ?? m);
-  // The words the rules compare a column with: rel(.., word, ..) in a body.
-  const words = new Map<string, Set<string>>();
-  for (const c of byFile.flatMap((f) => f.clauses.map((x) => x.text)).filter((c) => c.includes(':-'))) {
-    for (const m of c.slice(c.indexOf(':-') + 2).matchAll(/(?<![A-Za-z0-9_])([a-z][A-Za-z0-9_]*)\(([^()]*)\)/g)) {
-      args(m[2]!).forEach((a, i) => { if (/^[a-z][A-Za-z0-9_]*$/.test(a)) { const k = `${prefix}_${m[1]}#${i}`; (words.get(k) ?? words.set(k, new Set()).get(k)!).add(a); } });
-    }
-  }
-  return { byFile, ren, back, words };
-}
-
-type Shape = Map<string, { n: number; int: boolean[] }>;
-/** One rule per row relation reading its cells back by kind, and the rules that say an orphan row. */
-function decodeRules(prefix: string, shape: Shape, words: Map<string, Set<string>>): string[] {
-  const out: string[] = [];
-  for (const [R, s] of shape) {
-    const ws = Array.from({ length: s.n }, (_, i) => [...(words.get(`${R}#${i}`) ?? [])]);
-    const combos = ws.reduce<string[][]>((acc, w) => acc.flatMap((a) => (w.length ? w.map((x) => [...a, x]) : [[...a, '']])), [[]]);
-    for (const combo of combos) {
-      const head: string[] = [], body: string[] = [];
-      for (let i = 0; i < s.n; i++) {
-        const F = `F${i}`, read = `asserted(${F}, P${i}, C${i}, S${i}), C${i} > 0`, cell = `"row:${R}#${i + 1}"`;
-        if (combo[i]) { head.push(combo[i]!); body.push(`edge(${F}, T, ${cell}, "${combo[i]}"), ${read}`); }
-        else if (s.int[i]) { head.push(`A${i}`); body.push(`edge_num(${F}, T, ${cell}, A${i}), ${read}`); }
-        else { head.push(`A${i}`); body.push(`edge(${F}, T, ${cell}, A${i}), ${read}`); }
-      }
-      out.push(`${R}(${head.join(', ')}) :- ${body.join(', ')}.`);
-    }
-    for (let i = 1; i <= s.n; i++) out.push(`${prefix}_read_cell("row:${R}#${i}").`);
-  }
-  out.push(`${prefix}_orphan(R) :- edge(F, T, R, V), asserted(F, "${prefix}", C, S), C > 0, not ${prefix}_read_cell(R).`);
-  return out;
+  return { byFile, ren, back };
 }
 
 /** The rules that keep the node and Git one: what Git holds, and the intents an edit not yet in Git derives. */
@@ -152,17 +110,9 @@ async function sync(prefix: string, repo: string, files: string[], executor?: st
   const lib = library(prefix, read(repo, files));
   const dropped = new Set(drops.map((d) => d.T));
 
-  // The rows' shape, as the node holds them now.
-  const shape: Shape = new Map();
-  const cells = (await ask(url, { query: 'edge(F, S, R, T)', perspective: prefix }, id) as { rows: { identity: string; cells: string[] }[] }).rows
-    .filter((x) => x.identity === id.name && on.has(String(x.cells[0])));
-  for (const x of cells) {
-    const m = /^row:(.+)#(\d+)$/.exec(String(x.cells[2])); if (!m) continue;
-    const s = shape.get(m[1]!) ?? shape.set(m[1]!, { n: 0, int: [] }).get(m[1]!)!;
-    const i = Number(m[2]) - 1;
-    s.n = Math.max(s.n, i + 1);
-    s.int[i] = (s.int[i] ?? true) && /^-?(0|[1-9]\d{0,14})$/.test(String(x.cells[3]));
-  }
+  // Rows an earlier import left (perspective PREFIX): the data is in Git now, so they go.
+  const rows = (await ask(url, { query: 'edge(F, S, R, T)', perspective: prefix }, id) as { rows: { identity: string; cells: string[] }[] }).rows
+    .filter((x) => x.identity === id.name && on.has(String(x.cells[0]))).map((x) => fact(String(x.cells[1]), String(x.cells[2]), String(x.cells[3]), prefix, 0));
 
   const want: Fact[] = [];
   for (const f of lib.byFile) for (const c of f.clauses) {
@@ -170,13 +120,13 @@ async function sync(prefix: string, repo: string, files: string[], executor?: st
     want.push(fact(f.file, `${prefix}:in_git`, t, `${prefix}-git`));
     if (!dropped.has(t)) want.push(fact(`${prefix}:lib:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-rules`));
   }
-  for (const t of [...decodeRules(prefix, shape, lib.words), ...syncRules(prefix, executor ?? id.name)]) want.push(fact(`${prefix}:gen:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-gen`));
+  for (const t of syncRules(prefix, executor ?? id.name)) want.push(fact(`${prefix}:gen:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-gen`));
   const key = (f: { S: string; T: string }) => `${f.S}\u0000${f.T}`;
   const have = new Set([...rules, ...inGit].map(key));
   const keep = new Set(want.map((f) => key({ S: f.source, T: f.target })));
   const gitTexts = new Set(want.filter((f) => f.relation === `${prefix}:in_git`).map((f) => f.target));
-  const out = want.filter((f) => !have.has(key({ S: f.source, T: f.target })));
-  // Retire what the files and the rows no longer make; an edit stays until Git holds it.
+  // Retire what the files no longer make; an edit stays until Git holds it.
+  const out = [...want.filter((f) => !have.has(key({ S: f.source, T: f.target }))), ...rows];
   for (const r of rules) if (!keep.has(key(r)) && !(edits.has(r.T) && !gitTexts.has(r.T) && r.S.startsWith('edit:'))) out.push(fact(r.S, 'fkts:rule', r.T, r.S.startsWith('edit:') ? `${prefix}-edit` : `${prefix}-rules`, 0));
   for (const r of inGit) if (!keep.has(key(r))) out.push(fact(r.S, `${prefix}:in_git`, r.T, `${prefix}-git`, 0));
   // A drop whose edit Git now holds is done.
@@ -185,7 +135,7 @@ async function sync(prefix: string, repo: string, files: string[], executor?: st
   // (A rule of perspective -gen and -rules are distinct sources; an edit's source starts with edit:.)
   for (const f of out) if (f.relation === 'fkts:rule' && f.confidence === 0 && f.source.includes(':gen:')) f.perspective = `${prefix}-gen`;
   if (out.length) await publish(url, id, out);
-  console.error(`sync: ${out.filter((f) => f.confidence > 0).length} new, ${out.filter((f) => f.confidence === 0).length} retired; ${shape.size} row relations; ${dropped.size} dropped by edits`);
+  console.error(`sync: ${out.filter((f) => f.confidence > 0).length} new, ${out.filter((f) => f.confidence === 0).length} retired; ${dropped.size} dropped by edits`);
 }
 
 async function edit(prefix: string, repo: string, file: string, add: string | undefined, drop: string | undefined) {
@@ -286,30 +236,10 @@ async function watch(prefix: string, repo: string, files: string[], executor?: s
   }
 }
 
-function rows(prefix: string, out: string, libs: string[], data: string[]) {
-  const lib = library(prefix, libs.map((f) => ({ file: f, text: fs.readFileSync(f, 'utf8') })));
-  const facts: Fact[] = [];
-  for (const f of data.flatMap((d) => clauses(fs.readFileSync(d, 'utf8')).map((c) => c.text)).filter((c) => !c.includes(':-') && isLib(c))) {
-    const m = /^([a-z][A-Za-z0-9_]*)\((.*)\)\.$/.exec(f); if (!m) { console.error('skip', f); continue; }
-    const R = `${prefix}_${m[1]}`;
-    const cells = args(m[2]!).map((c, i) => {
-      const w = lib.words.get(`${R}#${i}`);
-      if (w && /^[a-z]/.test(c) && !w.has(c)) console.error(`${R}: ${c} at ${i + 1} is no word the rules compare with (${[...w]})`);
-      return c.startsWith('"') ? JSON.parse(c) as string : c;
-    });
-    const id = `${R}:${sha(JSON.stringify([R, cells])).slice(0, 32)}`;
-    cells.forEach((t, i) => facts.push(fact(id, `row:${R}#${i + 1}`, t, prefix)));
-  }
-  fs.mkdirSync(out, { recursive: true });
-  fs.writeFileSync(`${out}/rows.jsonl`, facts.map((f) => JSON.stringify(f)).join('\n') + '\n');
-  console.error(`${facts.length} row cells`);
-}
-
 const [verb, prefix, ...rest] = process.argv.slice(2);
 const flag = (n: string) => { const i = rest.indexOf(n); return i < 0 ? undefined : rest.splice(i, 2)[1]; };
-if (verb === 'rows') { const cut = rest.indexOf('--'); rows(prefix!, rest[0]!, rest.slice(1, cut), rest.slice(cut + 1)); }
-else if (verb === 'sync') { const ex = flag('--executor'); await sync(prefix!, rest[0]!, rest.slice(1), ex); }
+if (verb === 'sync') { const ex = flag('--executor'); await sync(prefix!, rest[0]!, rest.slice(1), ex); }
 else if (verb === 'watch') { const ex = flag('--executor'); await watch(prefix!, rest[0]!, rest.slice(1), ex); }
 else if (verb === 'edit') { const add = flag('--add'), drop = flag('--drop'); await edit(prefix!, rest[0]!, rest[1]!, add, drop); }
 else if (verb === 'to-git') await toGit(prefix!, rest[0]!, rest.includes('--push'));
-else { console.error('library.ts rows|sync|edit|to-git PREFIX ... (see the header)'); process.exit(2); }
+else { console.error('library.ts sync|watch|edit|to-git PREFIX ... (see the header)'); process.exit(2); }

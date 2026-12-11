@@ -32,8 +32,11 @@ test('the scan maps Git into rules, an edit on the node goes to Git by an intent
       { env: { ...process.env, FKTS_URL: n.url, FKTS_DATA: dir } });
     const ask = async (q: string) => ((await post(n.url, '/ask', { query: q }, { as: n.me })).body.rows as { cells: unknown[] }[]).map((r) => r.cells);
 
+    // A row an earlier import left: the data is in Git now, so the scan retires it.
+    await publish(n.url, agent, [fact('l_says:1', 'row:l_says#1', 'z', 'l')], () => n.clock.t);
     await run('sync', 'l', repo, LIB);
     assert.deepEqual((await ask('l_says(X, T)')).sort(), [['a', 'old'], ['b', 'b']]);
+    assert.deepEqual(await ask('live(F, S, "row:l_says#1", T)'), [], 'the old row is retired');
     assert.deepEqual((await ask('l_loud(X)')).sort(), [['a'], ['b']]);
 
     await run('edit', 'l', repo, LIB, '--drop', 'says(a, "old").', '--add', 'says(a, "new").');

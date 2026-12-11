@@ -577,7 +577,9 @@ intent(Sha, "mgmt.example.org", "rescan", Sha) :- edge(F, E, "hook:git", "push")
 `scripts/library.ts` keeps a ROFL library on a node with Git as its source
 (its header has the verbs): `watch` is the executor of that intent, which
 resets its clone to origin/main and maps the library's files into the
-identity's rules (`sync`, at least hourly without a hook); an edit made on the
+identity's rules (`sync`, at least hourly without a hook); its data files go
+the same way, each fact a rule with no body, so the book is what Git holds
+(the @mgmt library and its project's facts: 628 rules, 0.24 s); an edit made on the
 node (`edit`) runs at once and derives `intent(…, "add_to_git" | "drop_from_git", …)`
 until Git holds it; `to-git --push` does those as a pull request; an edit whose
 clause Git changed meanwhile is `PREFIX_conflict`.
