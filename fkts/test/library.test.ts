@@ -25,7 +25,7 @@ test('the scan maps Git into rules, an edit on the node goes to Git by an intent
     await publish(n.url, n.me, [fact('lib.agent', 'fkts:trust_rules', 'rules')], () => n.clock.t);
     await publish(n.url, agent, [fact('hub', 'fkts:grant', '2099-01-01T00:00:00.000Z')], () => n.clock.t);
     fs.mkdirSync(path.join(repo, 'lib'), { recursive: true });
-    fs.writeFileSync(path.join(repo, LIB), 'says(a, "old").\nloud(X) :- says(X, T), T != "".\n');
+    fs.writeFileSync(path.join(repo, LIB), 'says(a, "old").\nloud(X) :- says(X, T), T != "".\nsays(b, "b").\n');
     git('init', '-q'); git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'lib');
     // A child of its own: the node answers in this process, so nothing here may block on it.
     const run = (...a: string[]) => promisify(execFile)(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/library.ts', ...a],
@@ -33,23 +33,24 @@ test('the scan maps Git into rules, an edit on the node goes to Git by an intent
     const ask = async (q: string) => ((await post(n.url, '/ask', { query: q }, { as: n.me })).body.rows as { cells: unknown[] }[]).map((r) => r.cells);
 
     await run('sync', 'l', repo, LIB);
-    assert.deepEqual(await ask('l_says(X, T)'), [['a', 'old']]);
-    assert.deepEqual(await ask('l_loud(X)'), [['a']]);
+    assert.deepEqual((await ask('l_says(X, T)')).sort(), [['a', 'old'], ['b', 'b']]);
+    assert.deepEqual((await ask('l_loud(X)')).sort(), [['a'], ['b']]);
 
     await run('edit', 'l', repo, LIB, '--drop', 'says(a, "old").', '--add', 'says(a, "new").');
+    await run('edit', 'l', repo, LIB, '--drop', 'says(b, "b").', '--add', 'says(b, "bb").');
     await run('sync', 'l', repo, LIB);
-    assert.deepEqual(await ask('l_says(X, T)'), [['a', 'new']], 'the edit runs at once, the clause it replaces does not');
-    assert.deepEqual((await ask('intent(K, E, Kind, In)')).map((r) => r[2]).sort(), ['add_to_git', 'drop_from_git']);
+    assert.deepEqual((await ask('l_says(X, T)')).sort(), [['a', 'new'], ['b', 'bb']], 'the edits run at once, the clauses they replace do not');
+    assert.deepEqual((await ask('intent(K, E, Kind, In)')).map((r) => r[2]).sort(), ['add_to_git', 'add_to_git', 'drop_from_git', 'drop_from_git']);
 
     await run('to-git', 'l', repo);
-    assert.equal(fs.readFileSync(path.join(repo, LIB), 'utf8'), 'says(a, "new").\nloud(X) :- says(X, T), T != "".\n', 'in its place');
+    assert.equal(fs.readFileSync(path.join(repo, LIB), 'utf8'), 'says(a, "new").\nloud(X) :- says(X, T), T != "".\nsays(b, "bb").\n', 'each in its place');
     await run('sync', 'l', repo, LIB);
     assert.deepEqual(await ask('intent(K, E, Kind, In)'), [], 'Git holds it: no intent');
-    assert.deepEqual(await ask('l_says(X, T)'), [['a', 'new']]);
+    assert.deepEqual((await ask('l_says(X, T)')).sort(), [['a', 'new'], ['b', 'bb']]);
 
     // Git changes the clause an edit replaces: the edit is a conflict, and no intent writes it.
     await run('edit', 'l', repo, LIB, '--drop', 'says(a, "new").', '--add', 'says(a, "mine").');
-    fs.writeFileSync(path.join(repo, LIB), 'says(a, "theirs").\nloud(X) :- says(X, T), T != "".\n');
+    fs.writeFileSync(path.join(repo, LIB), 'says(a, "theirs").\nloud(X) :- says(X, T), T != "".\nsays(b, "bb").\n');
     await run('sync', 'l', repo, LIB);
     assert.equal((await ask('l_conflict(K)')).length, 1);
     assert.deepEqual(await ask('intent(K, E, Kind, In)'), []);

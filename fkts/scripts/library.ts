@@ -24,7 +24,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ask, publish } from '../src/client.ts';
 import { LocalIdentity } from '../src/identity.ts';
-import { pullIntents, RESULT } from '../src/executor.ts';
+import { RESULT } from '../src/executor.ts';
 import type { Fact } from '../src/facts.ts';
 
 const AGG = new Set(['min', 'max', 'count', 'sum', 'concat', 'str_sub', 'str_len', 'str_char', 'abs']);
@@ -199,33 +199,47 @@ async function edit(prefix: string, repo: string, file: string, add: string | un
 
 async function toGit(prefix: string, repo: string, push: boolean) {
   const url = URL_(), id = me();
-  const todo = await pullIntents(url, id);
+  // Its intents not yet answered, and those whose pull request was closed without landing: done again.
+  const gh = (...a: string[]) => execFileSync('gh', a, { encoding: 'utf8' }).trim();
+  const results = new Map<string, string[]>();
+  for (const r of (await ask(url, { query: `edge(F, K, ${JSON.stringify(RESULT)}, V)` }, id) as { rows: { identity: string; cells: string[] }[] }).rows) {
+    if (r.identity === id.name) results.set(String(r.cells[1]), [...(results.get(String(r.cells[1])) ?? []), String(r.cells[2])]);
+  }
+  const dropped = (v: string) => {
+    const m = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(v);
+    return m !== null && push && gh('api', `repos/${m[1]}/pulls/${m[2]}`, '--jq', '[.state, .merged] | join(" ")') === 'closed false';
+  };
+  const asked = (await ask(url, { query: `intent(K, ${JSON.stringify(id.name)}, Kind, In)` }, id) as { rows: { cells: (string | number)[] }[] }).rows;
+  const todo = asked.map((r) => ({ key: String(r.cells[0]), kind: String(r.cells[1]), input: r.cells[2]! }))
+    .filter((it) => (results.get(it.key) ?? []).every(dropped));
   if (!todo.length) { console.error('to-git: nothing to do'); return; }
   const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
   const branch = `claude/${prefix}-from-node-${Date.now()}`;
   if (push) { git('fetch', '-q', 'origin', 'main'); git('checkout', '-q', '-B', branch, 'origin/main'); }
   const done: { key: string; file: string; kind: string }[] = [];
-  // A drop first, so an edit that replaces a clause puts the new one where the old stood.
-  const order = [...todo].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'drop_from_git' ? -1 : 1));
-  const at = new Map<string, number>();
-  for (const it of order) {
-    const m = /^(edit:(.+):[0-9a-f]{16})#(add|drop)$/.exec(it.key);
+  // One edit at a time, its drop and its add together: the new clause goes where the old one stood,
+  // found anew in the text as the edits before it left it.
+  const edits = new Map<string, { drop?: typeof todo[0]; add?: typeof todo[0] }>();
+  for (const it of todo) {
+    const m = /^(edit:.+:[0-9a-f]{16})#(add|drop)$/.exec(it.key);
     if (!m) { console.error(`to-git: ${it.key} is no edit of mine`); continue; }
-    const file = path.join(repo, m[2]!);
+    const e = edits.get(m[1]!) ?? edits.set(m[1]!, {}).get(m[1]!)!;
+    e[m[2] as 'add' | 'drop'] = it;
+  }
+  for (const [k, e] of edits) {
+    const rel = /^edit:(.+):[0-9a-f]{16}$/.exec(k)![1]!;
+    const file = path.join(repo, rel);
     let text = fs.readFileSync(file, 'utf8');
-    const lib = library(prefix, [{ file: m[2]!, text }], [String(it.input)]);
-    if (it.kind === 'drop_from_git') {
-      const c = clauses(text).find((x) => lib.ren(x.text) === String(it.input));
-      if (!c) { console.error(`to-git: ${it.key}: the clause is not in ${m[2]}`); continue; }
-      text = text.slice(0, c.from) + text.slice(c.to).replace(/^[ \t]*\n/, '');
-      at.set(m[1]!, c.from);
-    } else {
-      const clause = lib.back(String(it.input));
-      const p = at.get(m[1]!);
-      text = p === undefined ? `${text.replace(/\n*$/, '\n')}${clause}\n` : `${text.slice(0, p)}${clause}\n${text.slice(p)}`;
-    }
+    const lib = library(prefix, [{ file: rel, text }], [String(e.add?.input ?? ''), String(e.drop?.input ?? '')]);
+    const add = e.add ? `${lib.back(String(e.add.input))}\n` : '';
+    if (e.drop) {
+      const c = clauses(text).find((x) => lib.ren(x.text) === String(e.drop!.input));
+      if (!c) { console.error(`to-git: ${k}: the clause it replaces is not in ${rel}`); continue; }
+      const rest = text.slice(c.to).replace(/^[ \t]*\n/, '');
+      text = text.slice(0, c.from) + add + rest;
+    } else text = `${text.replace(/\n*$/, '\n')}${add}`;
     fs.writeFileSync(file, text);
-    done.push({ key: it.key, file: m[2]!, kind: it.kind });
+    for (const it of [e.drop, e.add]) if (it) done.push({ key: it.key, file: rel, kind: it.kind });
   }
   if (!done.length) return;
   const files = [...new Set(done.map((d) => d.file))];
@@ -235,7 +249,6 @@ async function toGit(prefix: string, repo: string, push: boolean) {
   let result = git('rev-parse', 'HEAD');
   if (push) {
     git('push', '-q', '-u', 'origin', branch);
-    const gh = (...a: string[]) => execFileSync('gh', a, { encoding: 'utf8' }).trim();
     const slug = git('remote', 'get-url', 'origin').replace(/^.*github\.com[:/]/, '').replace(/\.git$/, '');
     result = gh('api', `repos/${slug}/pulls`, '-f', `title=${prefix}: edits made on the node`, '-f', `head=${branch}`, '-f', 'base=main',
       '-f', `body=Edits made on the node ${id.name} that Git did not hold yet (library.ts to-git):\n\n${done.map((d) => `- ${d.kind} ${d.key}`).join('\n')}`, '--jq', '.html_url');
