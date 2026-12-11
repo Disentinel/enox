@@ -35,6 +35,7 @@ export const BUILTIN = new Set(['edge', 'edge_num', 'live', 'asserted', 'conf', 
 const LITERAL = /^(not\s+)?([a-z][A-Za-z0-9_]*)\s*(?:\[([^\]]*)\])?\s*\(([\s\S]*)\)$/;
 const BOOK = /^b_[0-9a-f]{16}$/;
 const VAR = /^[A-Z][A-Za-z0-9_]*$/;
+const AGGREGATE = /^([A-Z][A-Za-z0-9_]*)\s+is\s+([a-z][A-Za-z0-9_]*)\s*\(([\s\S]*)\)$/;
 
 /** Split at top-level occurrences of `sep` (outside strings and brackets). */
 export function splitTop(s: string, sep: string): string[] {
@@ -83,6 +84,13 @@ export function compileRule(text: string, author: string): string {
   const t = text.trim();
   if (!t.endsWith('.')) throw bad('a rule ends with a full stop');
   const parts = splitTop(t.slice(0, -1), ':-');
+  if (parts.length === 1 && parts[0]) {
+    // A fact of the rules (does(raise_bar, "…")): a ground head, in the author's own book.
+    const fm = LITERAL.exec(parts[0]);
+    if (!fm || fm[1] || splitTop(fm[4]!, ',').some((a) => /^[A-Z_]/.test(a))) throw bad('a rule with no body is one ground literal');
+    if (BUILTIN.has(fm[2]!)) throw new Refusal(422, 'rule_builtin', `a rule may not conclude ${fm[2]}`);
+    return `${fm[2]}[${resolveBook(fm[3], author, true)}](${fm[4]}).`;
+  }
   if (parts.length !== 2 || !parts[0] || !parts[1]) throw bad('a rule is HEAD :- BODY.');
   const hm = LITERAL.exec(parts[0]);
   if (!hm || hm[1]) throw bad('a rule head is one positive literal');
@@ -92,18 +100,32 @@ export function compileRule(text: string, author: string): string {
   const headBook = resolveBook(hm[3], author, true);
   const foreign = new Set<string>();
   const variables = new Set<string>();
-  const body = splitTop(parts[1], ',').map((lit) => {
-    if (lit === '') throw bad('an empty premise');
+  const booked = (lit: string): string | null => {
     const m = LITERAL.exec(lit);
-    if (!m) {
-      // A comparison (X < Y, X != "a"): it may not name a book.
-      if (/[[\]$]/.test(lit.replace(/"(?:[^"\\]|\\.)*"/g, ''))) throw bad(`"${lit}" names a book outside a literal`);
-      return lit;
-    }
+    if (!m) return null;
     const book = resolveBook(m[3], author, false);
     if (VAR.test(book)) variables.add(book);
     else if (book !== bookOf(author)) foreign.add(book);
     return `${m[1] ?? ''}${m[2]}[${book}](${m[4]})`;
+  };
+  const body = splitTop(parts[1], ',').map((lit) => {
+    if (lit === '') throw bad('an empty premise');
+    const b = booked(lit);
+    if (b !== null) return b;
+    // An aggregate (N is count(X : p(X), q(X))): its literals are booked as the body's are.
+    const a = AGGREGATE.exec(lit);
+    const inner = a ? splitTop(a[3]!, ':') : [];
+    if (a && inner.length === 2) {
+      const lits = splitTop(inner[1]!, ',').map((l) => {
+        const lb = booked(l);
+        if (lb === null && /[[\]$]/.test(l.replace(/"(?:[^"\\]|\\.)*"/g, ''))) throw bad(`"${lit}" names a book outside a literal`);
+        return lb ?? l;
+      });
+      return `${a[1]} is ${a[2]}(${inner[0]} : ${lits.join(', ')})`;
+    }
+    // A comparison (X < Y, X != "a"): it may not name a book.
+    if (/[[\]$]/.test(lit.replace(/"(?:[^"\\]|\\.)*"/g, ''))) throw bad(`"${lit}" names a book outside a literal`);
+    return lit;
   });
   for (const b of [...foreign].sort()) body.push(`may_read[${SYSTEM_BOOK}](${roflString(author)}, ${roflString(b)})`);
   for (const v of [...variables].sort()) body.push(`may_read_book[${SYSTEM_BOOK}](${roflString(author)}, ${v})`);

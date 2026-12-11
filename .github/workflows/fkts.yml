@@ -15,7 +15,8 @@ permissions: { contents: read }
 
 env:
   ROFL_REPO: Disentinel/rofl
-  ROFL_REF: main
+  # the engine FKTS ships with (fkts/package.json pins @grafema/rofl 1.8.1); main is 2.0, which has no levels
+  ROFL_REF: rofl-nb-1.8.1
   ROFL_TOOLCHAIN: 1.95.0
   # mutant shards cut once by `plan`, dealt out over the matrix of `mutants`: SHARDS / JOBS run at once on a job
   SHARDS: 18
