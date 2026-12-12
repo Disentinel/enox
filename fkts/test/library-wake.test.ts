@@ -55,3 +55,44 @@ test('a landed pull request is a fact of the scan, and a rule over it wakes the 
     assert.deepEqual((await ask('edge(F, "b1", "fkts:result", V)')).map((r) => r[1]), ['session_x'], 'answered by the session woken');
   } finally { waker?.kill(); routine.close(); await n.stop(); }
 });
+
+test('an executor of its own, with no fact yet, wakes on what the library says wake of', async () => {
+  const n = await start(tmpDir('wake-f'), 'hub');
+  n.clock.t = Date.now();
+  const dir = tmpDir('wake-fresh');
+  const fresh = identityAt(dir, 'wake.fresh');
+  const got: string[] = [];
+  const routine = http.createServer((req, res) => {
+    let b = ''; req.on('data', (c) => { b += c; });
+    req.on('end', () => { got.push(JSON.parse(b).text); res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ claude_code_session_id: 'session_y' })); });
+  });
+  await new Promise<void>((r) => routine.listen(0, '127.0.0.1', r));
+  const to = `http://127.0.0.1:${(routine.address() as { port: number }).port}/fire`;
+  const token = path.join(dir, 'wake.token');
+  fs.writeFileSync(token, 'sk-test\n');
+  let waker: ReturnType<typeof spawn> | undefined;
+  let err = '';
+  try {
+    assert.equal((await post(n.url, '/identities', fresh.identityChain())).status, 200);
+    // the live layout: the library's agent syncs it from Git and names the executor of its wake(X); the executor reads
+    // the agent's intents by the agent's grant (a rule of another identity sees the agent's facts, not what it derives)
+    const agentDir = tmpDir('wake-bets');
+    const bets = identityAt(agentDir, 'bets.agent');
+    assert.equal((await post(n.url, '/identities', bets.identityChain())).status, 200);
+    await publish(n.url, n.me, [fact('bets.agent', 'fkts:trust_rules', 'rules')], () => n.clock.t);
+    await publish(n.url, bets, [fact('wake.fresh', 'fkts:grant', '2099-01-01T00:00:00.000Z')], () => n.clock.t);
+    const repo = tmpDir('wake-frepo');
+    fs.writeFileSync(path.join(repo, 'w.rofl'), 'runs(pr_8, b2).\nfinished(B) :- runs(P, B), landed(P, _).\nwake(B) :- finished(B).\nlanded(none, 0).\n');
+    const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+    git('init', '-q'); git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'the bet lands (#8)');
+    await promisify(execFile)(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/library.ts', 'sync', 'w', repo, 'w.rofl', '--wake', 'wake.fresh'],
+      { env: { ...process.env, FKTS_URL: n.url, FKTS_DATA: agentDir } });
+    waker = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/library.ts', 'wake', 'w', '--to', to, '--token', token],
+      { env: { ...process.env, FKTS_URL: n.url, FKTS_DATA: dir }, stdio: ['ignore', 'ignore', 'pipe'] });
+    waker.stderr!.on('data', (c) => { err += c; });
+    for (let i = 0; i < 100 && !got.length && waker.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(waker.exitCode, null, `the executor exited: ${err}`);
+    assert.equal(got.length, 1);
+    assert.match(got[0]!, /- b2/);
+  } finally { waker?.kill(); routine.close(); await n.stop(); }
+});
