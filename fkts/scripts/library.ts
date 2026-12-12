@@ -6,6 +6,10 @@
 //   library.ts watch PREFIX REPO FILE... [--executor NAME]      sync again each time a rule derives intent(K, <this identity>,
 //                                                               "rescan", Sha) (a hook, src/hooks.ts), and at least hourly:
 //                                                               REPO is a clone this verb owns, reset to origin/main
+//                                                               Each pull request the branch holds is PREFIX_landed(pr_N, yyyymmdd).
+//   library.ts wake PREFIX --to URL --token FILE                 the executor of intent(K, <this identity>, "wake", Text): POSTs the
+//                                                               texts waiting to URL (a Claude Code routine's /fire) at most every
+//                                                               5 minutes, the token read from FILE; answers fkts:result
 //   library.ts edit PREFIX REPO FILE [--add CLAUSE] [--drop CLAUSE]   an edit made on the node, before Git has it
 //   library.ts to-git PREFIX REPO [--push]                      the executor: the intents addressed to this identity done as a
 //                                                               commit (sync --executor names it, by default sync's own
@@ -133,6 +137,11 @@ async function sync(prefix: string, repo: string, files: string[], executor?: st
     want.push(fact(f.file, `${prefix}:in_git`, t, `${prefix}-git`));
     if (!dropped.has(t)) want.push(fact(`${prefix}:lib:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-rules`));
   }
+  // What landed on the branch: a pull request squashed into it says (#N) at the end of its subject.
+  const log = execFileSync('git', ['-C', repo, 'log', '--format=%cs %s', 'HEAD'], { encoding: 'utf8' });
+  for (const m of log.matchAll(/^(\d{4})-(\d\d)-(\d\d) .*\(#(\d+)\)$/gm)) {
+    want.push(fact(`${prefix}:landed:${m[4]}`, 'fkts:rule', `${prefix}_landed(pr_${m[4]}, ${m[1]}${m[2]}${m[3]}).`, `${prefix}-git`));
+  }
   for (const t of syncRules(prefix, executor ?? id.name)) want.push(fact(`${prefix}:gen:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-gen`));
   const key = (f: { S: string; T: string }) => `${f.S}\u0000${f.T}`;
   const have = new Set([...rules, ...inGit].map(key));
@@ -249,10 +258,35 @@ async function watch(prefix: string, repo: string, files: string[], executor?: s
   }
 }
 
+async function wake(prefix: string, to: string, tokenFile: string) {
+  const url = URL_(), id = me();
+  const call = httpCaller(url, id);
+  const q = `intent(K, ${JSON.stringify(id.name)}, "wake", T)`;
+  for (let first = true; ; first = false) {
+    if (!first) {
+      try { await call('subscribe', { query: q, wait: 60 }); } catch (e) { console.error(`wake: ${(e as Error).message}`); await new Promise((r) => setTimeout(r, 10_000)); }
+    }
+    const done = new Set((await rowsOf(url, id, `edge(F, K, ${JSON.stringify(RESULT)}, V)`, undefined, true)).map((r) => String(r.cells[1])));
+    const todo = (await rowsOf(url, id, q)).filter((r) => !done.has(String(r.cells[0])));
+    if (!todo.length) continue;
+    const text = `${prefix}: ${todo.length} change(s) on the node\n${todo.map((r) => `- ${r.cells[1]}`).join('\n')}`;
+    try {
+      const res = await fetch(to, { method: 'POST', body: JSON.stringify({ text }), headers: {
+        authorization: `Bearer ${fs.readFileSync(tokenFile, 'utf8').trim()}`, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' } });
+      const body = await res.json().catch(() => ({})) as { claude_code_session_id?: string };
+      if (!res.ok) throw new Error(`${res.status} ${JSON.stringify(body).slice(0, 200)}`);
+      await publish(url, id, todo.map((r) => fact(String(r.cells[0]), RESULT, body.claude_code_session_id ?? 'woken', 'results')));
+      console.error(`wake: ${todo.length} sent`);
+    } catch (e) { console.error(`wake: ${(e as Error).message}`); }
+    await new Promise((r) => setTimeout(r, 300_000));
+  }
+}
+
 const [verb, prefix, ...rest] = process.argv.slice(2);
 const flag = (n: string) => { const i = rest.indexOf(n); return i < 0 ? undefined : rest.splice(i, 2)[1]; };
 if (verb === 'sync') { const ex = flag('--executor'); await sync(prefix!, rest[0]!, rest.slice(1), ex); }
 else if (verb === 'watch') { const ex = flag('--executor'); await watch(prefix!, rest[0]!, rest.slice(1), ex); }
 else if (verb === 'edit') { const add = flag('--add'), drop = flag('--drop'); await edit(prefix!, rest[0]!, rest[1]!, add, drop); }
+else if (verb === 'wake') { const to = flag('--to'), token = flag('--token'); await wake(prefix!, to!, token!); }
 else if (verb === 'to-git') await toGit(prefix!, rest[0]!, rest.includes('--push'));
-else { console.error('library.ts sync|watch|edit|to-git PREFIX ... (see the header)'); process.exit(2); }
+else { console.error('library.ts sync|watch|wake|edit|to-git PREFIX ... (see the header)'); process.exit(2); }
