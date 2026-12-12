@@ -7,8 +7,9 @@
 //                                                               the library's wake(X) holds is intent(X, NAME, "wake", X)
 //                                                               Each pull request the branch holds is PREFIX_landed(pr_N, yyyymmdd).
 //                                                               --github: each open pull request of OWNER/REPO that waits for
-//                                                               the owner's decision (not a draft, every check on its head
-//                                                               passed, mergeable) is PREFIX_awaits(pr_N, yyyymmdd since); when
+//                                                               the owner's decision (not a draft, not labelled `queue` (the
+//                                                               merge train lands those), every check on its head passed,
+//                                                               mergeable) is PREFIX_awaits(pr_N, yyyymmdd since); when
 //                                                               GitHub does not answer, the awaits facts the node holds stay
 //   library.ts watch PREFIX REPO FILE... [same flags as sync]    sync again each time a rule derives intent(K, <this identity>,
 //                                                               "rescan", Sha) (a hook, src/hooks.ts), and at least hourly:
@@ -153,17 +154,18 @@ async function verdict(gh: string, sha: string): Promise<string | null | undefin
   verdicts.set(sha, { since, at: Date.now() });
   return since;
 }
-/** The open pull requests of OWNER/REPO that wait for the owner's decision: not a draft, every check run on the
- *  head completed with success, neutral or skipped (and the combined status, if any, success), and mergeable.
+/** The open pull requests of OWNER/REPO that wait for the owner's decision: not a draft, not labelled `queue`
+ *  (the merge train lands those by itself), every check run on the head completed with success, neutral or
+ *  skipped (and the combined status, if any, success), and mergeable.
  *  What GitHub cannot say yet (checks still running, mergeable not computed) keeps what `held` says of it.
  *  null when GitHub did not answer: the caller keeps what it holds, never an empty set. */
 async function awaiting(gh: string, held: Awaits): Promise<Awaits | null> {
   try {
     const out: Awaits = new Map();
     // (the first 100 open pull requests, oldest last)
-    const pulls = await ghGet(`/repos/${gh}/pulls?state=open&per_page=100`) as { number: number; draft?: boolean; head: { sha: string } }[];
+    const pulls = await ghGet(`/repos/${gh}/pulls?state=open&per_page=100`) as { number: number; draft?: boolean; labels?: { name: string }[]; head: { sha: string } }[];
     for (const p of pulls) {
-      if (p.draft) continue;
+      if (p.draft || p.labels?.some((l) => l.name === 'queue')) continue;
       const keep = () => { if (held.has(p.number)) out.set(p.number, held.get(p.number)!); };
       const since = await verdict(gh, p.head.sha);
       if (since === undefined) { keep(); continue; }

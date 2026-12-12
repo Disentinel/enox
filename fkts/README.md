@@ -584,8 +584,9 @@ node (`edit`) runs at once and derives `intent(…, "add_to_git" | "drop_from_gi
 until Git holds it; `to-git --push` does those as a pull request; an edit whose
 clause Git changed meanwhile is `PREFIX_conflict`. Each pull request the branch
 holds is `PREFIX_landed(pr_N, yyyymmdd)`. With `--github OWNER/REPO`, each open
-pull request that waits for the owner's decision (not a draft, every check on its
-head passed, mergeable) is `PREFIX_awaits(pr_N, yyyymmdd)`, since the later of its
+pull request that waits for the owner's decision (not a draft, not labelled
+`queue`, which the merge train lands by itself, every check on its head passed,
+mergeable) is `PREFIX_awaits(pr_N, yyyymmdd)`, since the later of its
 head commit and its last check; one that stops waiting is retired by the next
 scan, and when GitHub does not answer (rate limit, network) the awaits facts the
 node holds stay. `watch --github` asks GitHub every 5 minutes
