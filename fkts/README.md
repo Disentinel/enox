@@ -583,7 +583,17 @@ the same way, each fact a rule with no body, so the book is what Git holds
 node (`edit`) runs at once and derives `intent(…, "add_to_git" | "drop_from_git", …)`
 until Git holds it; `to-git --push` does those as a pull request; an edit whose
 clause Git changed meanwhile is `PREFIX_conflict`. Each pull request the branch
-holds is `PREFIX_landed(pr_N, yyyymmdd)`. `sync --wake NAME` makes each X of the
+holds is `PREFIX_landed(pr_N, yyyymmdd)`. With `--github OWNER/REPO`, each open
+pull request that waits for the owner's decision (not a draft, every check on its
+head passed, mergeable) is `PREFIX_awaits(pr_N, yyyymmdd)`, since the later of its
+head commit and its last check; one that stops waiting is retired by the next
+scan, and when GitHub does not answer (rate limit, network) the awaits facts the
+node holds stay. `watch --github` asks GitHub every 5 minutes
+(`FKTS_GITHUB_POLL_MS`), without the node and without a model, and syncs only when
+that set changed; `GITHUB_TOKEN` if set (anonymous is 60 calls an hour: a quiet
+poll costs one call, plus one for each pull request waiting), `FKTS_GITHUB_API`
+for another API root. `library.ts awaits OWNER/REPO` prints what it would hold now.
+`sync --wake NAME` makes each X of the
 library's `wake(X)` an `intent(X, NAME, "wake", X)` in the library's own book, and
 `wake` (run as NAME, with the book's grant) posts them to a Claude Code routine:
 a rule of another identity reads the library's facts, never what its rules
