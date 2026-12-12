@@ -10,6 +10,14 @@
 //   library.ts wake PREFIX --to URL --token FILE                 the executor of intent(K, <this identity>, "wake", Text): POSTs the
 //                                                               texts waiting to URL (a Claude Code routine's /fire) at most every
 //                                                               5 minutes, the token read from FILE; answers fkts:result
+//   library.ts books REPO                                       the scanner of a tree of books (Disentinel/rofl-packages): each
+//                                                               directory of .rofl files with none below it is the book named by
+//                                                               its path, `/` read as `.` (npm/debug/4.4.3 is npm.debug.4.4.3),
+//                                                               holding its own files and those of the directory above it (a
+//                                                               package's advisories in each version's book); each clause one
+//                                                               fact {BOOK, rofl:book, clause}, as `rofl` reads enox://HOST/ME/BOOK;
+//                                                               the book `meta` says which commit is held: kb_synced(Sha, Day).
+//                                                               The books are exported public. `watch --books REPO` keeps them.
 //   library.ts edit PREFIX REPO FILE [--add CLAUSE] [--drop CLAUSE]   an edit made on the node, before Git has it
 //   library.ts to-git PREFIX REPO [--push]                      the executor: the intents addressed to this identity done as a
 //                                                               commit (sync --executor names it, by default sync's own
@@ -234,6 +242,53 @@ async function toGit(prefix: string, repo: string, push: boolean) {
   console.error(`to-git: ${done.length} done -> ${result}`);
 }
 
+const BOOK = 'rofl:book';
+/** The books of a tree: directory path (`/` as `.`) -> the .rofl files it holds and those of the directory above it. */
+export function booksOf(repo: string): Map<string, string[]> {
+  const rofl = (d: string) => fs.readdirSync(path.join(repo, d), { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.rofl')).map((e) => path.join(d, e.name)).sort();
+  const books = new Map<string, string[]>();
+  const walk = (d: string): boolean => {
+    const subs = fs.readdirSync(path.join(repo, d), { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => path.join(d, e.name));
+    const below = subs.map(walk).some(Boolean);
+    const own = d ? rofl(d) : [];
+    const up = path.dirname(d);
+    if (own.length && !below) books.set(d.split(path.sep).join('.'), [...(up === '.' ? [] : rofl(up)), ...own]);
+    return below || own.length > 0;
+  };
+  walk('');
+  return books;
+}
+
+async function books(repo: string) {
+  const url = URL_(), id = me();
+  // an identity that has published nothing yet has no book to read
+  const none = <T>(e: unknown, v: T) => { if (/unknown_book/.test(String(e))) return v; throw e; };
+  const on = await standing(url, id).catch((e) => none(e, new Set<string>()));
+  const have = (await mine(url, id, BOOK).catch((e) => none(e, []))).filter((r) => on.has(r.F));
+  const head = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const want = new Map<string, Set<string>>();
+  for (const [name, files] of booksOf(repo)) want.set(name, new Set(read(repo, files).flatMap((f) => clauses(f.text).map((c) => c.text))));
+  const key = (b: string, t: string) => `${b}\u0000${t}`;
+  const held = new Set(have.map((r) => key(r.S, r.T)));
+  const keep = new Set([...want].flatMap(([b, cs]) => [...cs].map((c) => key(b, c))));
+  const out: Fact[][] = [];
+  for (const [b, cs] of want) {
+    const batch = [...cs].filter((c) => !held.has(key(b, c))).map((c) => fact(b, BOOK, c, 'rofl'));
+    if (batch.length) out.push(batch);
+  }
+  const gone = have.filter((r) => r.S !== 'meta' && !keep.has(key(r.S, r.T))).map((r) => fact(r.S, BOOK, r.T, 'rofl', 0));
+  if (gone.length) out.push(gone);
+  const synced = `kb_synced(${JSON.stringify(head)}, ${day}).`;
+  if (out.length || !have.some((r) => r.S === 'meta' && r.T === synced)) {
+    out.push([...have.filter((r) => r.S === 'meta').map((r) => fact('meta', BOOK, r.T, 'rofl', 0)), fact('meta', BOOK, synced, 'rofl')]);
+  }
+  if (!(await mine(url, id, 'fkts:export').catch((e) => none(e, []))).some((r) => on.has(r.F) && r.S === BOOK && r.T === 'public')) out.push([fact(BOOK, 'fkts:export', 'public', 'rofl')]);
+  // a book's facts in batches of their own: the node withholds a batch that holds a fact it does not publish
+  for (const batch of out) await publish(url, id, batch);
+  console.error(`books: ${want.size} books at ${head.slice(0, 12)}, ${out.flat().filter((f) => f.confidence > 0 && f.relation === BOOK).length} clauses new, ${gone.length} retired`);
+}
+
 async function watch(prefix: string, repo: string, files: string[], executor?: string) {
   const url = URL_(), id = me();
   const call = httpCaller(url, id);
@@ -249,7 +304,7 @@ async function watch(prefix: string, repo: string, files: string[], executor?: s
     if (!todo.length && Date.now() - last < 3_600_000) continue;
     try {
       git('fetch', '-q', 'origin', 'main'); git('reset', '-q', '--hard', 'origin/main');
-      await sync(prefix, repo, files, executor);
+      if (prefix === '--books') await books(repo); else await sync(prefix, repo, files, executor);
       const head = git('rev-parse', 'HEAD');
       if (todo.length) await publish(url, id, todo.map((k) => fact(k, RESULT, head, 'results')));
       last = Date.now();
@@ -288,5 +343,6 @@ if (verb === 'sync') { const ex = flag('--executor'); await sync(prefix!, rest[0
 else if (verb === 'watch') { const ex = flag('--executor'); await watch(prefix!, rest[0]!, rest.slice(1), ex); }
 else if (verb === 'edit') { const add = flag('--add'), drop = flag('--drop'); await edit(prefix!, rest[0]!, rest[1]!, add, drop); }
 else if (verb === 'wake') { const to = flag('--to'), token = flag('--token'); await wake(prefix!, to!, token!); }
+else if (verb === 'books') await books(prefix!);
 else if (verb === 'to-git') await toGit(prefix!, rest[0]!, rest.includes('--push'));
 else { console.error('library.ts sync|watch|wake|edit|to-git PREFIX ... (see the header)'); process.exit(2); }
