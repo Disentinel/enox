@@ -20,15 +20,45 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DEFAULT_ROFL_BIN } from './engine.ts';
 import type { Fact } from './facts.ts';
-import { Answers, corpusText, decodeRule, EngineNode, podSize, splitFacts, type Published } from './federation.ts';
+import { Answers, corpusText, decodeRule, EngineNode, podSize, programFiles, splitFacts, type Published } from './federation.ts';
 
 /** Where an engine's JS model and scanner are. */
 export interface Source {
   root: string;
-  /** models/lang/js/js.files: the model's files, one a line */
-  model: string;
+  /** the JS model's files in load order, the libraries it needs first */
+  model: string[];
   /** The scanner over `args` (DIR [FILE]): its facts as text. */
   scan(args: string[]): Promise<string>;
+}
+
+/** A library's files in load order as `@NAME` loads them (docs/cli.md, *Model libraries*): the libraries its
+ *  `needs` names first, found by `library(NAME, _)` under the tree's domains/, then its `files` list; a file once. */
+export function libraryFiles(root: string, dir: string, seen = new Set<string>()): string[] {
+  const lib = fs.existsSync(path.join(dir, 'library.rofl')) ? fs.readFileSync(path.join(dir, 'library.rofl'), 'utf8') : '';
+  const out: string[] = [];
+  for (const m of lib.matchAll(/^needs\(\w+, (\w+)/gm)) {
+    const at = librariesOf(root).get(m[1]!);
+    if (!at) throw new Error(`the library ${dir} needs ${m[1]}, which no library under ${root}/domains is`);
+    out.push(...libraryFiles(root, at, seen));
+  }
+  const list = path.join(dir, /^files\(\w+, "([^"]+)"\)/m.exec(lib)?.[1] ?? 'js.files');
+  for (const f of programFiles(list)) if (!seen.has(f)) { seen.add(f); out.push(f); }
+  return out;
+}
+
+function librariesOf(root: string): Map<string, string> {
+  const at = new Map<string, string>();
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory() && e.name !== 'node_modules' && e.name !== 'target') walk(path.join(d, e.name));
+      else if (e.name === 'library.rofl') {
+        const m = /^library\((\w+),/m.exec(fs.readFileSync(path.join(d, e.name), 'utf8'));
+        if (m && !at.has(m[1]!)) at.set(m[1]!, d);
+      }
+    }
+  };
+  if (fs.existsSync(path.join(root, 'domains'))) walk(path.join(root, 'domains'));
+  return at;
 }
 
 /** The source the engine `bin` was built from: `<tree>/rust/target/<profile>/rofl`, the package's `npm/rofl.js`, or
@@ -42,11 +72,11 @@ export async function sourceOf(bin: string = DEFAULT_ROFL_BIN): Promise<Source> 
     : path.join(path.dirname(real), '../../rofl');
   const ts = fs.existsSync(path.join(root, 'src/parser.ts'));
   const ext = ts ? 'ts' : 'js';
-  const model = path.join(root, 'models/lang/js/js.files');
-  const scanner = path.join(root, `models/lang/js/scanner/cli.${ext}`);
-  for (const f of [model, scanner]) {
-    if (!fs.existsSync(f)) throw new Error(`the engine ${bin} has no JS model beside it (${f}): use an engine built in a Disentinel/rofl tree, or @grafema/rofl 1.8 or later`);
-  }
+  const js = ['domains/cs/software/code/js', 'domains/cs/software/code/lang/js', 'models/lang/js'].map((d) => path.join(root, d))
+    .find((d) => fs.existsSync(path.join(d, 'js.files')));
+  if (!js) throw new Error(`the engine ${bin} has no JS model beside it (in ${root}): use an engine built in a Disentinel/rofl tree, or @grafema/rofl 1.8 or later`);
+  const scanner = path.join(js, `scanner/cli.${ext}`);
+  const model = libraryFiles(root, js);
   const { isColumns, fromColumns } = await import(pathToFileURL(path.join(root, `src/parser.${ext}`)).href) as { isColumns: (t: string) => boolean; fromColumns: (t: string) => string };
   const flags = ts ? ['--experimental-strip-types', '--no-warnings'] : [];
   return {
@@ -123,7 +153,7 @@ export class CodeWorld {
     const rels = [...new Set(o.asks.map((q) => questionOf(q).rel))];
     if (rels.length !== o.asks.length) throw new Error('two questions of one relation: ask each relation once');
     fs.writeFileSync(path.join(dir, 'asks.rofl'), rels.map((r) => `asks(${r}).`).join('\n') + '\n');
-    const model = fs.readFileSync(source.model, 'utf8').split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('--')).map((x) => path.resolve(path.dirname(source.model), x));
+    const model = source.model;
     const list = path.join(dir, 'program.files');
     fs.writeFileSync(list, [...model, ...(o.rules ?? []).map((r) => path.resolve(r)), path.join(dir, 'asks.rofl')].join('\n') + '\n');
     return list;
