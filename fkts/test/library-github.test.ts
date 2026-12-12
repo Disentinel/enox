@@ -15,7 +15,7 @@ import { get, identityAt, post, start, tmpDir } from './helpers.ts';
 const fact = (source: string, relation: string, target: string, perspective = 'policy') => ({ source, relation, target, perspective, confidence: 1 });
 const OK = { status: 'completed', conclusion: 'success', completed_at: '2026-12-10T10:00:00Z' };
 
-type Pr = { number: number; draft?: boolean; sha: string; mergeable?: boolean | null; checks?: { status: string; conclusion: string | null; completed_at: string | null }[];
+type Pr = { number: number; draft?: boolean; labels?: string[]; sha: string; mergeable?: boolean | null; checks?: { status: string; conclusion: string | null; completed_at: string | null }[];
   status?: { state: string; statuses: { updated_at: string }[] }; committed?: string };
 
 /** A GitHub of one repository, o/r: its open pull requests, as the REST API answers them. */
@@ -26,7 +26,7 @@ async function github() {
     s.calls.push(u.pathname);
     const send = (code: number, body: unknown, h: Record<string, string> = {}) => res.writeHead(code, { 'content-type': 'application/json', ...h }).end(JSON.stringify(body));
     if (s.limited) return send(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0' });
-    const pr = (p: Pr) => ({ number: p.number, state: 'open', draft: !!p.draft, head: { sha: p.sha }, mergeable: p.mergeable === undefined ? true : p.mergeable });
+    const pr = (p: Pr) => ({ number: p.number, state: 'open', draft: !!p.draft, labels: (p.labels ?? []).map((name) => ({ name })), head: { sha: p.sha }, mergeable: p.mergeable === undefined ? true : p.mergeable });
     let m: RegExpExecArray | null;
     if (u.pathname === '/repos/o/r/pulls') return send(200, s.pulls.map((p) => ({ ...pr(p), mergeable: null })));
     if ((m = /^\/repos\/o\/r\/pulls\/(\d+)$/.exec(u.pathname))) {
@@ -144,4 +144,27 @@ test('watch asks GitHub every poll and publishes only when what awaits changed',
     await until(async () => /for the pull requests awaiting/.test(err) && (await awaits()).length === 2, 'pr_2 awaits, by a scan the poll made');
     assert.notEqual(await head(), h0);
   } finally { watcher.kill(); gh.close(); await n.stop(); }
+});
+
+test('a pull request labelled queue does not wait for the owner: the merge train lands it', async () => {
+  const { n, dir, awaits } = await setup('gh-queue');
+  const gh = await github();
+  const repo = tmpDir('gh-qrepo');
+  fs.writeFileSync(path.join(repo, 'm.rofl'), LIB);
+  const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'lib');
+  const sync = async () => (await promisify(execFile)(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/library.ts', 'sync', 'm', repo, 'm.rofl', '--github', 'o/r'],
+    { env: { ...process.env, FKTS_URL: n.url, FKTS_DATA: dir, FKTS_GITHUB_API: gh.api, GITHUB_TOKEN: '' } })).stderr;
+  try {
+    gh.s.pulls = [
+      { number: 1, sha: 'c1', checks: [OK], labels: ['enhancement'] },
+      { number: 2, sha: 'c2', checks: [OK], labels: ['queue'] },
+    ];
+    await sync();
+    assert.deepEqual(await awaits(), ['pr_1 20261210'], 'green, not a draft, mergeable, but labelled queue: not the owner\'s');
+    // pr_1 is put on the train: it waits for the owner no more
+    gh.s.pulls[0]!.labels = ['enhancement', 'queue'];
+    await sync();
+    assert.deepEqual(await awaits(), [], 'labelled queue after it waited: retired');
+  } finally { gh.close(); await n.stop(); }
 });
