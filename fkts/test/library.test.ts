@@ -62,3 +62,39 @@ test('the scan maps Git into rules, an edit on the node goes to Git by an intent
     assert.deepEqual(await ask('intent(K, E, Kind, In)'), []);
   } finally { await n.stop(); }
 });
+
+test('a tree of books is kept from Git: each leaf directory a book with its parent\'s files, retired when gone, exported', async () => {
+  const n = await start(tmpDir('books-n'), 'hub');
+  n.clock.t = Date.now();
+  const dir = tmpDir('books-agent');
+  const agent = identityAt(dir, 'packages.agent');
+  const repo = tmpDir('books-repo');
+  const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  const put = (f: string, t: string) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), t); };
+  try {
+    assert.equal((await post(n.url, '/identities', agent.identityChain())).status, 200);
+    put('npm/top/top.rofl', 'top_package(npm, 1, "debug", 9, "m").\n');
+    put('npm/debug/osv.rofl', '-- advisories\nadvisory(npm, "debug", "GHSA-1", low, "x").\n');
+    put('npm/debug/4.4.3/effects.rofl', 'api_none(javascript, "debug", "coerce").\n');
+    put('npm/debug/4.4.2/effects.rofl', 'api_none(javascript, "debug", "init").\n');
+    git('init', '-q'); git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'kb');
+    const run = (...a: string[]) => promisify(execFile)(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/library.ts', ...a],
+      { env: { ...process.env, FKTS_URL: n.url, FKTS_DATA: dir } });
+    const book = async (b: string) => ((await post(n.url, '/ask', { query: `live(F, ${JSON.stringify(b)}, "rofl:book", T)` }, { as: n.me })).body.rows as { cells: unknown[] }[]).map((r) => r.cells[1]).sort();
+
+    assert.match((await run('books', repo)).stderr, /books: 3 books/);
+    assert.deepEqual(await book('npm.debug.4.4.3'), ['advisory(npm, "debug", "GHSA-1", low, "x").', 'api_none(javascript, "debug", "coerce").']);
+    assert.deepEqual(await book('npm.top'), ['top_package(npm, 1, "debug", 9, "m").']);
+    assert.equal((await book('meta')).length, 1);
+    const feed = await fetch(`${n.url}/feeds/packages.agent`);
+    assert.equal(feed.status, 200, 'exported: a reader without a key reads the books');
+    assert.match((await run('books', repo)).stderr, /0 clauses new, 0 retired/, 'a scan again changes nothing');
+
+    fs.rmSync(path.join(repo, 'npm/debug/4.4.2'), { recursive: true });
+    put('npm/debug/osv.rofl', 'advisory(npm, "debug", "GHSA-2", high, "y").\n');
+    git('add', '-A'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'kb2');
+    await run('books', repo);
+    assert.deepEqual(await book('npm.debug.4.4.2'), [], 'a version gone from Git is gone from the node');
+    assert.deepEqual(await book('npm.debug.4.4.3'), ['advisory(npm, "debug", "GHSA-2", high, "y").', 'api_none(javascript, "debug", "coerce").']);
+  } finally { await n.stop(); }
+});
