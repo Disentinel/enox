@@ -517,8 +517,8 @@ node --experimental-strip-types --no-warnings scripts/pods-cost.ts DIR 3        
 
 The test and the cost script stand the federation up with
 `test/pods-harness.ts` (`Federation.start(root, pods)`): it scans the corpus
-with that tree's scanner (models/lang/js/scanner/cli.ts), evaluates under
-its JS model (`models/lang/js/js.files`, the question named by `asks`), cuts the facts by file
+with that tree's scanner (`scanner/cli.ts` of its JS model, domains/cs/software/code/js on main), evaluates under
+its JS model (`js.files` beside it, the question named by `asks`), cuts the facts by file
 (`splitFacts`: a node id's prefix `n<16 hex>_` names its file), writes the
 corpus in path order (`corpusText`: a file's place is its index, a pod's block
 a run of them, `podSize`), stands up a pod per block and the root at once
@@ -582,7 +582,12 @@ the same way, each fact a rule with no body, so the book is what Git holds
 (the @mgmt library and its project's facts: 628 rules, 0.24 s); an edit made on the
 node (`edit`) runs at once and derives `intent(…, "add_to_git" | "drop_from_git", …)`
 until Git holds it; `to-git --push` does those as a pull request; an edit whose
-clause Git changed meanwhile is `PREFIX_conflict`.
+clause Git changed meanwhile is `PREFIX_conflict`. Each pull request the branch
+holds is `PREFIX_landed(pr_N, yyyymmdd)`. `sync --wake NAME` makes each X of the
+library's `wake(X)` an `intent(X, NAME, "wake", X)` in the library's own book, and
+`wake` (run as NAME, with the book's grant) posts them to a Claude Code routine:
+a rule of another identity reads the library's facts, never what its rules
+derive, so the intent has to be derived in the library's book.
 
 ## Known defects (found while writing this guide)
 

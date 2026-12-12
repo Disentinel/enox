@@ -1,9 +1,10 @@
 // A ROFL library kept on a node, with Git as its source.
 //
-//   library.ts sync PREFIX REPO FILE... [--executor NAME]       the scanner: the files at REPO as they are, mapped into this
-//                                                               identity's rules (a fact of a data file is a rule with no
-//                                                               body); edits made on the node lie over them
-//   library.ts watch PREFIX REPO FILE... [--executor NAME]      sync again each time a rule derives intent(K, <this identity>,
+//   library.ts sync PREFIX REPO FILE... [--executor NAME] [--wake NAME]   the scanner: the files at REPO as they are, mapped into
+//                                                               this identity's rules (a fact of a data file is a rule with no
+//                                                               body); edits made on the node lie over them. --wake: each X
+//                                                               the library's wake(X) holds is intent(X, NAME, "wake", X)
+//   library.ts watch PREFIX REPO FILE... [--executor NAME] [--wake NAME]  sync again each time a rule derives intent(K, <this identity>,
 //                                                               "rescan", Sha) (a hook, src/hooks.ts), and at least hourly:
 //                                                               REPO is a clone this verb owns, reset to origin/main
 //                                                               Each pull request the branch holds is PREFIX_landed(pr_N, yyyymmdd).
@@ -80,9 +81,11 @@ function library(prefix: string, files: { file: string; text: string }[], extra:
 }
 
 /** The rules that keep the node and Git one: what Git holds, and the intents an edit not yet in Git derives. */
-function syncRules(prefix: string, me: string): string[] {
+function syncRules(prefix: string, me: string, waker?: string): string[] {
   const live = (F: string, P: string) => `asserted(${F}, ${P}, C${F}, S${F}), C${F} > 0`;
   return [
+    // A rule of another identity reads this book's facts, never what its rules derive: the intent is derived here.
+    ...(waker ? [`intent(X, ${JSON.stringify(waker)}, "wake", X) :- ${prefix}_wake(X).`] : []),
     `${prefix}_git_has(T) :- edge(F, File, "${prefix}:in_git", T), ${live('F', 'P')}.`,
     `intent(I, "${me}", "add_to_git", T) :- edge(F, K, "fkts:rule", T), ${live('F', `"${prefix}-edit"`)}, not ${prefix}_git_has(T), not ${prefix}_conflict(K), I is concat(K, "#add").`,
     `intent(I, "${me}", "drop_from_git", T) :- edge(F, K, "${prefix}:drops", T), ${live('F', 'P')}, ${prefix}_git_has(T), I is concat(K, "#drop").`,
@@ -109,7 +112,12 @@ async function rowsOf(url: string, id: LocalIdentity, query: string, perspective
   const call = httpCaller(url, id);
   if (own) query = query.replace(/^([a-z_]+)\(/, `$1[${bookOf(id.name)}](`);
   const base = { query, limit: 10_000, ...(perspective ? { perspective } : {}) };
-  let r = await call('ask', base) as { rows: Row[]; head?: string; cursor?: string };
+  let r: { rows: Row[]; head?: string; cursor?: string };
+  try { r = await call('ask', base) as typeof r; } catch (e) {
+    // an identity that has published nothing yet has no book: its own rows are none
+    if (own && /unknown_book/.test(String((e as Error).message))) return [];
+    throw e;
+  }
   const rows = [...r.rows];
   while (r.cursor) {
     r = await call('ask', { ...base, cursor: r.cursor, ...(r.head ? { at: r.head } : {}) }) as typeof r;
@@ -125,7 +133,7 @@ async function standing(url: string, id: LocalIdentity): Promise<Set<string>> {
   return new Set((await rowsOf(url, id, 'asserted(F, P, C, S)', undefined, true)).filter((x) => x.identity === id.name && Number(x.cells[2]) > 0).map((x) => String(x.cells[0])));
 }
 
-async function sync(prefix: string, repo: string, files: string[], executor?: string) {
+async function sync(prefix: string, repo: string, files: string[], executor?: string, waker?: string) {
   const url = URL_(), id = me();
   const on = await standing(url, id);
   const rules = (await mine(url, id, 'fkts:rule')).filter((r) => on.has(r.F));
@@ -150,7 +158,7 @@ async function sync(prefix: string, repo: string, files: string[], executor?: st
   for (const m of log.matchAll(/^(\d{4})-(\d\d)-(\d\d) .*\(#(\d+)\)$/gm)) {
     want.push(fact(`${prefix}:landed:${m[4]}`, 'fkts:rule', `${prefix}_landed(pr_${m[4]}, ${m[1]}${m[2]}${m[3]}).`, `${prefix}-git`));
   }
-  for (const t of syncRules(prefix, executor ?? id.name)) want.push(fact(`${prefix}:gen:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-gen`));
+  for (const t of syncRules(prefix, executor ?? id.name, waker)) want.push(fact(`${prefix}:gen:${sha(t).slice(0, 16)}`, 'fkts:rule', t, `${prefix}-gen`));
   const key = (f: { S: string; T: string }) => `${f.S}\u0000${f.T}`;
   const have = new Set([...rules, ...inGit].map(key));
   const keep = new Set(want.map((f) => key({ S: f.source, T: f.target })));
@@ -261,10 +269,8 @@ export function booksOf(repo: string): Map<string, string[]> {
 
 async function books(repo: string) {
   const url = URL_(), id = me();
-  // an identity that has published nothing yet has no book to read
-  const none = <T>(e: unknown, v: T) => { if (/unknown_book/.test(String(e))) return v; throw e; };
-  const on = await standing(url, id).catch((e) => none(e, new Set<string>()));
-  const have = (await mine(url, id, BOOK).catch((e) => none(e, []))).filter((r) => on.has(r.F));
+  const on = await standing(url, id);
+  const have = (await mine(url, id, BOOK)).filter((r) => on.has(r.F));
   const head = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const want = new Map<string, Set<string>>();
@@ -283,13 +289,13 @@ async function books(repo: string) {
   if (out.length || !have.some((r) => r.S === 'meta' && r.T === synced)) {
     out.push([...have.filter((r) => r.S === 'meta').map((r) => fact('meta', BOOK, r.T, 'rofl', 0)), fact('meta', BOOK, synced, 'rofl')]);
   }
-  if (!(await mine(url, id, 'fkts:export').catch((e) => none(e, []))).some((r) => on.has(r.F) && r.S === BOOK && r.T === 'public')) out.push([fact(BOOK, 'fkts:export', 'public', 'rofl')]);
+  if (!(await mine(url, id, 'fkts:export')).some((r) => on.has(r.F) && r.S === BOOK && r.T === 'public')) out.push([fact(BOOK, 'fkts:export', 'public', 'rofl')]);
   // a book's facts in batches of their own: the node withholds a batch that holds a fact it does not publish
   for (const batch of out) await publish(url, id, batch);
   console.error(`books: ${want.size} books at ${head.slice(0, 12)}, ${out.flat().filter((f) => f.confidence > 0 && f.relation === BOOK).length} clauses new, ${gone.length} retired`);
 }
 
-async function watch(prefix: string, repo: string, files: string[], executor?: string) {
+async function watch(prefix: string, repo: string, files: string[], executor?: string, waker?: string) {
   const url = URL_(), id = me();
   const call = httpCaller(url, id);
   const q = `intent(K, ${JSON.stringify(id.name)}, "rescan", S)`;
@@ -304,7 +310,7 @@ async function watch(prefix: string, repo: string, files: string[], executor?: s
     if (!todo.length && Date.now() - last < 3_600_000) continue;
     try {
       git('fetch', '-q', 'origin', 'main'); git('reset', '-q', '--hard', 'origin/main');
-      if (prefix === '--books') await books(repo); else await sync(prefix, repo, files, executor);
+      if (prefix === '--books') await books(repo); else await sync(prefix, repo, files, executor, waker);
       const head = git('rev-parse', 'HEAD');
       if (todo.length) await publish(url, id, todo.map((k) => fact(k, RESULT, head, 'results')));
       last = Date.now();
@@ -339,8 +345,8 @@ async function wake(prefix: string, to: string, tokenFile: string) {
 
 const [verb, prefix, ...rest] = process.argv.slice(2);
 const flag = (n: string) => { const i = rest.indexOf(n); return i < 0 ? undefined : rest.splice(i, 2)[1]; };
-if (verb === 'sync') { const ex = flag('--executor'); await sync(prefix!, rest[0]!, rest.slice(1), ex); }
-else if (verb === 'watch') { const ex = flag('--executor'); await watch(prefix!, rest[0]!, rest.slice(1), ex); }
+if (verb === 'sync') { const ex = flag('--executor'), wk = flag('--wake'); await sync(prefix!, rest[0]!, rest.slice(1), ex, wk); }
+else if (verb === 'watch') { const ex = flag('--executor'), wk = flag('--wake'); await watch(prefix!, rest[0]!, rest.slice(1), ex, wk); }
 else if (verb === 'edit') { const add = flag('--add'), drop = flag('--drop'); await edit(prefix!, rest[0]!, rest[1]!, add, drop); }
 else if (verb === 'wake') { const to = flag('--to'), token = flag('--token'); await wake(prefix!, to!, token!); }
 else if (verb === 'books') await books(prefix!);

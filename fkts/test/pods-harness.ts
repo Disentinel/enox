@@ -15,7 +15,7 @@ import { CodeWorld, sourceOf, type PodNode } from '../src/code.ts';
 import { DEFAULT_ROFL_BIN } from '../src/engine.ts';
 import { decodeCell, type Fact } from '../src/facts.ts';
 import { bookOf } from '../src/identity.ts';
-import { programFiles, WALLS, type Published } from '../src/federation.ts';
+import { WALLS, type Published } from '../src/federation.ts';
 import { start, subscribe, tmpDir, type Clock, type Running, type Stream } from './helpers.ts';
 
 export const SOURCE = await sourceOf();
@@ -33,7 +33,7 @@ export async function wholeWorld(root: string): Promise<{ rows: Set<string>; ms:
   const port = await RoflPort.start(DEFAULT_ROFL_BIN);
   try {
     const s = await port.fresh(WALLS.budget, { space: WALLS.space });
-    for (const f of programFiles(SOURCE.model)) await s.loadFile(f);
+    for (const f of SOURCE.model) await s.loadFile(f);
     await s.load('asks(exports_name).\n');
     await s.load(text);
     const ev = await s.evaluate();
