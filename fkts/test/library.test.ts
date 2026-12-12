@@ -37,6 +37,9 @@ test('the scan maps Git into rules, an edit on the node goes to Git by an intent
     await run('sync', 'l', repo, LIB);
     assert.deepEqual((await ask('l_says(X, T)')).sort(), [['a', 'old'], ['b', 'b']]);
     assert.deepEqual(await ask('live(F, S, "row:l_says#1", T)'), [], 'the old row is retired');
+    // A book past one page of an answer (1000 rows): a scan again finds every fact of it and changes nothing.
+    await publish(n.url, agent, Array.from({ length: 1100 }, (_, i) => fact(`n${i}`, 'note', 'x', 'notes')), () => n.clock.t);
+    assert.match((await run('sync', 'l', repo, LIB)).stderr, /sync: 0 new, 0 retired/);
     assert.deepEqual((await ask('l_loud(X)')).sort(), [['a'], ['b']]);
 
     await run('edit', 'l', repo, LIB, '--drop', 'says(a, "old").', '--add', 'says(a, "new").');
