@@ -4420,8 +4420,8 @@
      "  if (!m) throw new Refusal(400, 'bad_query', ONE_LITERAL);"
     ],
     [
-     "    void e;\n    throw new Refusal(400, 'bad_query', `not a literal this node can read: ${ONE_LITERAL}; check its quotes and parentheses`);",
-     "    throw new Refusal(400, 'bad_query', `the engine could not answer: ${(e as Error).message}`);"
+     "    // what to change (r_query_errors).\n    throw new Refusal(400, 'bad_query', `not a literal this node can read: ${ONE_LITERAL}; check its quotes and parentheses`);",
+     "    // what to change (r_query_errors).\n    throw new Refusal(400, 'bad_query', `the engine could not answer: ${(e as Error).message}`);"
     ]
    ],
    "red": [
@@ -5650,6 +5650,20 @@
    ],
    "red": [
     "a stolen current key cannot rotate the identity away from its recovery key"
+   ]
+  },
+  {
+   "id": "MMW1",
+   "title": "r_engine_memory_wall: an engine at its memory wall is blamed on the question (bad_query) and health stays clean",
+   "file": "src/engine.ts",
+   "edits": [
+    [
+     "  return e instanceof EngineRefusal && e.message.includes('at the memory it may use');",
+     "  return false;"
+    ]
+   ],
+   "red": [
+    "an engine at its memory wall: 503 engine_out_of_memory and a health warning, never bad_query; answers again once memory is freed"
    ]
   }
  ]
