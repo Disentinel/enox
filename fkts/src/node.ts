@@ -30,8 +30,8 @@ import {
 } from './identity.ts';
 import { Log, writeFileAtomic, type Fault, type Receipt } from './log.ts';
 import {
-  answeredRule, bookRules, Collect, DEFAULT_ROFL_BIN, Engine, FOREVER, mayReadRules, parseLiteral, parseQuery, resultRule, sortRows, splitArgs, SYSTEM_BOOK,
-  type AskAnswer, type AskOptions, type AskRow, type BookScope, type Explanation, type QueryLiteral, type Unknown, type World,
+  answeredRule, atMemoryWall, bookRules, Collect, DEFAULT_ROFL_BIN, Engine, FOREVER, mayReadRules, parseLiteral, parseQuery, resultRule, sortRows, splitArgs, SYSTEM_BOOK,
+  memoryWall, type AskAnswer, type AskOptions, type AskRow, type BookScope, type Explanation, type QueryLiteral, type Unknown, type World,
 } from './engine.ts';
 import { DomainVouch, type DomainTransport } from './domain.ts';
 import { verifyRequest } from './httpsig.ts';
@@ -1117,6 +1117,7 @@ export class FktsNode {
       try {
         return await f();
       } catch (e) {
+        if (atMemoryWall(e)) throw memoryWall(e);
         if (!this.engine.dead) throw e;
         await this.rebuildEngine();
         void retry;

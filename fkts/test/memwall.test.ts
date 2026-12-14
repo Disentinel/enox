@@ -24,6 +24,9 @@ test('an engine at its memory wall: 503 engine_out_of_memory and a health warnin
       assert.equal(r.status, 503, q);
       assert.equal(r.body.error, 'engine_out_of_memory', q);
     }
+    const paged = await post(n.url, '/ask', { query: 'edge(F, S, "knows", T)', limit: 2 });
+    assert.equal(paged.body.error, 'engine_out_of_memory');
+    assert.equal(paged.status, 503);
     const h = (await get(n.url, '/health')).body;
     assert.equal(typeof (h.engine as Record<string, unknown>).memory_full_since, 'string');
     assert.ok((h.warnings as string[]).some((w) => w.startsWith('ENGINE AT ITS MEMORY WALL')));
