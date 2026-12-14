@@ -144,11 +144,20 @@ export class Engine {
     // to `changes` here, once, at the port (src/subscribe.ts).
     const send = port.send.bind(port);
     port.send = (req: Record<string, unknown>) => send(req).then((r: Record<string, unknown>) => {
+      e.memoryFullSince = null;
       if (r.changes_by !== undefined) e.changes?.(req.session as number, r.changes as Change[] | undefined ?? [], r.changes_by as string);
       return r;
+    }, (x: unknown) => {
+      if (atMemoryWall(x)) e.memoryFullSince ??= new Date().toISOString();
+      throw x;
     });
     return e;
   }
+
+  /** When the engine began refusing every operation for want of memory
+   *  (its watcher counts the machine's memory, not only its own): null once
+   *  an operation is answered again. Health says it (r_engine_memory_wall). */
+  memoryFullSince: string | null = null;
 
   /** Where the watched rows that moved go (src/subscribe.ts). */
   changes: ((session: number, changes: Change[], by: string) => void) | null = null;
@@ -163,6 +172,7 @@ export class Engine {
       await this.port.send({ op: on ? 'watch' : 'unwatch', session, rels });
     } catch (e) {
       if (this.dead || !(e instanceof EngineRefusal)) throw e;
+      if (atMemoryWall(e)) throw memoryWall(e);
       throw new Refusal(501, 'engine_cannot_watch', `the engine refused to watch (${e.message.split('\n')[0]}): subscriptions need a rofl with watch; set ROFL_BIN to one`);
     }
   }
@@ -199,6 +209,7 @@ export class Engine {
       await this.load(rofl, who);
     } catch (e) {
       if (this.dead) throw this.down(e as Error);
+      if (atMemoryWall(e)) throw memoryWall(e);
       throw new Refusal(422, 'engine_refused', `the engine refused the batch: ${(e as Error).message}`);
     }
     return { commit: async () => {}, abort: async () => { this.stale = true; } };
@@ -222,6 +233,7 @@ export class Engine {
       await this.session.evaluate();
     } catch (e) {
       if (this.dead || !(e instanceof EngineRefusal)) throw e;
+      if (atMemoryWall(e)) throw memoryWall(e);
       throw new Refusal(422, 'engine_refused', `the world does not stratify: ${e.message}`);
     }
     this.dirty = false;
@@ -388,11 +400,23 @@ async function explainOne(port: RoflPort, session: number, op: 'why' | 'whynot',
   }
 }
 
+/** The engine refuses EVERY operation but `close` while its memory watcher
+ *  sees the memory it may use taken — by anything on the machine when its
+ *  cgroup sets no limit. That is no fault of the question. */
+export function atMemoryWall(e: unknown): boolean {
+  return e instanceof EngineRefusal && e.message.includes('at the memory it may use');
+}
+
+export function memoryWall(e: unknown): Refusal {
+  return new Refusal(503, 'engine_out_of_memory',
+    `the engine is at the memory it may use and refuses every operation until memory is freed (${(e as Error).message.split('\n')[0]}); the question was not answered — ask again later`);
+}
+
 async function engineCall<T>(f: () => Promise<T>): Promise<T> {
   try { return await f(); } catch (e) {
+    if (atMemoryWall(e)) throw memoryWall(e);
     // The engine's own wording names its parser's internals; the asker gets
     // what to change (r_query_errors).
-    void e;
     throw new Refusal(400, 'bad_query', `not a literal this node can read: ${ONE_LITERAL}; check its quotes and parentheses`);
   }
 }
