@@ -403,6 +403,11 @@ Declared as facts:
 - `r_query_errors` is stated in "narrowed 2026-10-04 so r_conjunction can answer well-formed conjunctions; the refusal without engine internals stays for malformed ones".
 - `r_query_errors` is stated in "owner's claude.ai retest of rofl.enox.dev, 2026-10-04".
 - `r_query_errors` is to be checked by "wrong arity, a conjunction, a negation and a fact held only under another perspective each get one consistent explanation without engine internals".
+- `r_engine_memory_wall` is about `hybrid`.
+- `r_engine_memory_wall` binds as `must`.
+- `r_engine_memory_wall` says "an engine that refuses every operation because it is at the memory it may use is never reported as the question's fault: each question gets 503 engine_out_of_memory, health names the wall and since when, and the node answers again once memory is freed".
+- `r_engine_memory_wall` is stated in "rofl.enox.dev answered every ask bad_query from 2026-12-14 16:42Z while health was clean: the engine's memory watcher counted the whole machine and refused, and the node blamed the question".
+- `r_engine_memory_wall` is to be checked by "test/memwall.test.ts: an engine behind a switch that refuses as at its wall gives 503 engine_out_of_memory for a fact and a derived question, a health warning, and answers again once the switch is off".
 - `r_bounded_reads` is about `hybrid`.
 - `r_bounded_reads` binds as `should`.
 - `r_bounded_reads` says "reads that grow with the log page: chain takes a limit and a cursor; semantic_search cuts descriptions to a length the caller may set (300 characters by default); why and whynot answer only for books whose facts the question can match, and an axiom names its batch, its admission number and its claim".
@@ -880,6 +885,7 @@ Kinds of the requirements:
 - `r_assert_receipt` is of `feature`.
 - `r_introspect` is of `feature`.
 - `r_query_errors` is of `feature`.
+- `r_engine_memory_wall` is of `feature`.
 - `r_bounded_reads` is of `feature`.
 - `r_tool_list_clean` is of `feature`.
 - `r_ask_at_revision` is of `feature`.

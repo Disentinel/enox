@@ -1829,6 +1829,7 @@ export class FktsNode {
       let a;
       try { this.fault('engine:world-ask'); a = await w.ask(q); } catch (e) {
         if (this.engine.dead) throw e;       // a death is never an empty answer
+        if (e instanceof Refusal && e.reason === 'engine_out_of_memory') throw e;
         continue;                            // the relation is not in this world
       }
       if (ans.vars.length === 0) ans.vars = a.vars;
@@ -2853,8 +2854,9 @@ export class FktsNode {
       batches: this.log.receipts.filter((r) => r.kind === undefined).length,
       forks: [...this.forks.values()].reduce((n, f) => n + f.length, 0),
       log_head: this.log.head(),
-      engine: { up: !this.engine.dead, restarts: this.engineRestarts },
-      warnings: this.warnings,
+      engine: { up: !this.engine.dead, restarts: this.engineRestarts, ...(this.engine.memoryFullSince === null ? {} : { memory_full_since: this.engine.memoryFullSince }) },
+      warnings: this.engine.memoryFullSince === null ? this.warnings
+        : [...this.warnings, `ENGINE AT ITS MEMORY WALL since ${this.engine.memoryFullSince}: every question is refused (503 engine_out_of_memory) until memory is freed`],
       recovered: this.log.recovered,
       challenges_remembered: this.consumed.size,
       recent_facts_remembered: this.recentFacts,
