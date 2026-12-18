@@ -38,10 +38,16 @@ export function holderOf(dataDir: string): Holder | null {
   try { return JSON.parse(text) as Holder; } catch { return { pid: -1, host: '?', role: 'unknown', since: '?', token: text }; }
 }
 
+/** Tokens of the locks this process holds right now. */
+const mine = new Set<string>();
+
 /** Whether a holder is still running. A pid on another host cannot be seen
- *  from here and counts as running. */
+ *  from here and counts as running. A lock in this process's own name that it
+ *  does not hold is the last life's: a restarted container gives its server the
+ *  same host and pid (1), and kill(pid, 0) on oneself always succeeds. */
 export function alive(h: Holder): boolean {
   if (h.host !== os.hostname()) return true;
+  if (h.pid === process.pid) return mine.has(h.token);
   if (!Number.isInteger(h.pid) || h.pid <= 0) return false;
   try { process.kill(h.pid, 0); return true; } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'EPERM';
@@ -65,6 +71,7 @@ export class DataLock {
   private constructor(dataDir: string, holder: Holder) {
     this.dataDir = dataDir;
     this.holder = holder;
+    mine.add(holder.token);
     process.on('exit', this.onExit);
   }
 
@@ -131,6 +138,7 @@ export class DataLock {
   release(): void {
     if (this.released) return;
     this.released = true;
+    mine.delete(this.holder.token);
     process.off('exit', this.onExit);
     try {
       if (holderOf(this.dataDir)?.token === this.holder.token) fs.rmSync(lockPath(this.dataDir), { force: true });
