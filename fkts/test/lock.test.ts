@@ -7,7 +7,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { lockPath } from '../src/lock.ts';
+import { DataLock, holderOf, lockPath } from '../src/lock.ts';
 import { tmpDir } from './helpers.ts';
 
 const CLI = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
@@ -204,4 +204,16 @@ test('eight concurrent local publishes through one serve are all admitted, in on
     A.child.kill('SIGTERM');
     await gone;
   }
+});
+
+test('a lock left by the last life of this very process (a restarted container: same host, same pid) is stale; one this process holds is not', () => {
+  const dir = tmpDir('lock-own-pid');
+  fs.writeFileSync(lockPath(dir), JSON.stringify({ pid: process.pid, host: os.hostname(), role: 'serve', since: '2026-12-16T16:34:00.000Z', token: 'last-life' }));
+  const mine = DataLock.acquire(dir, 'serve');
+  try {
+    assert.notEqual(holderOf(dir)?.token, 'last-life', 'the old lock was taken over');
+    assert.equal(holderOf(dir)?.token, mine.holder.token);
+    assert.throws(() => DataLock.acquire(dir, 'serve'), /data_dir_locked|held by serve/, 'a lock this process holds still refuses');
+  } finally { mine.release(); }
+  assert.ok(!fs.existsSync(lockPath(dir)));
 });
