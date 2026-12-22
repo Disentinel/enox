@@ -52,7 +52,7 @@ import { bookOf, LocalIdentity } from '../src/identity.ts';
 import { RESULT } from '../src/executor.ts';
 import type { Fact } from '../src/facts.ts';
 
-const AGG = new Set(['min', 'max', 'count', 'sum', 'concat', 'str_sub', 'str_len', 'str_char', 'abs']);
+const AGG = new Set(['min', 'max', 'count', 'sum', 'concat', 'str_sub', 'str_len', 'str_char', 'abs', 'atom_of']);
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /** The clauses of a ROFL text, each with its span, comments and line breaks out of its text. */
