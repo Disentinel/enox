@@ -293,3 +293,21 @@ test('a session\'s grant, export, delegation, trust or follow is refused at admi
     } finally { await b.stop(); }
   } finally { await a.stop().catch(() => {}); }
 });
+
+test('a rule of a reader the owner granted reads what a session wrote; a rule of a stranger does not', async () => {
+  const a = await start(tmpDir('sessions-rule'), 'node-a', { publicUrl: PUBLIC, oauth: OAUTH });
+  try {
+    const reader = identityAt(tmpDir('sessions-rule-r'), 'reader');
+    const stranger = identityAt(tmpDir('sessions-rule-s'), 'stranger');
+    await vouch(a, reader, stranger);
+    const policy = (source: string, relation: string, target: string) => ({ source, relation, target, perspective: 'policy', confidence: 1 });
+    await publish(a.url, a.me, [grant('reader', iso(a.clock.t + DAY)), policy('reader', 'fkts:trust_rules', 'rules'), policy('stranger', 'fkts:trust_rules', 'rules')], () => a.clock.t);
+    const rule = policy('seen', 'fkts:rule', 'seen(S) :- edge[B](F, S, "zz_note", T).');
+    await publish(a.url, reader, [rule], () => a.clock.t);
+    await publish(a.url, stranger, [rule], () => a.clock.t);
+    ok(await tool(a, await connect(a, 'Session A'), 'assert', { facts: [note('written by a session')] }));
+    const seen = async (id: LocalIdentity) => ((await post(a.url, '/ask', { query: `seen[${bookOf(id.name)}](S)` }, { as: a.me })).body.rows as { cells: unknown[] }[]).map((r) => r.cells[0]);
+    assert.deepEqual(await seen(reader), ['written by a session']);
+    assert.deepEqual(await seen(stranger), []);
+  } finally { await a.stop(); }
+});
