@@ -2281,6 +2281,14 @@ export class FktsNode {
     return { own, foreign: [...new Set([...named, ...granted])].filter((b) => b !== own), ranging };
   }
 
+  /** Who may read book `b` of `id` in a rule world: as an ask is answered (rulesFor), a session's book is read by
+   *  whoever the owner's grant lets read the owner's book. */
+  private mayRead(b: string, id: string): string {
+    const owner = this.identity?.name;
+    if (!owner || !this.isSession(id)) return mayReadRules(b, id);
+    return mayReadRules(b, id) + `may_read[${SYSTEM_BOOK}](R, ${roflString(b)}) :- grant[${bookOf(owner)}](R, U), clock[${SYSTEM_BOOK}](T), T < U.\n`;
+  }
+
   /** A book's facts and current assertions, as a rule world loads them. */
   private bookText(id: string, b: string): string {
     return (this.programs.get(id) ?? []).map((p) => zlib.inflateRawSync(p).toString('utf8')).join('') + this.assertions.lines(id, b, true);
@@ -2320,7 +2328,7 @@ export class FktsNode {
           m.loaded.add(b);
         }
         if ((b !== own || ranging) && !m.mayRead.has(b)) {
-          await c.w.apply(mayReadRules(b, id), 'fkts', []);
+          await c.w.apply(this.mayRead(b, id), 'fkts', []);
           m.mayRead.add(b);
         }
       }
@@ -2346,7 +2354,7 @@ export class FktsNode {
       const text = this.bookText(id, b) + (b === own ? extra : '');
       if (text) await w.session.load(text, id);
       w.meta.loaded.add(b);
-      if (b !== own || ranging) { await w.session.load(mayReadRules(b, id), 'fkts'); w.meta.mayRead.add(b); }
+      if (b !== own || ranging) { await w.session.load(this.mayRead(b, id), 'fkts'); w.meta.mayRead.add(b); }
     }
     for (const [id, lines] of this.results) {
       if (id !== author && !foreign.includes(bookOf(id))) await w.session.load(lines.join(''), id);
