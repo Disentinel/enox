@@ -521,7 +521,7 @@ Declared as facts:
 - `r_subscribe` says "a rule added, retired or switched on again, and a grant given, revoked or expired, reach a subscriber as deltas; where the rows cannot be carried over, the whole answer is sent again and the frame says why".
 - `r_subscribe` is stated in "fkts/README.md#9".
 - `r_subscribe` is to be checked by "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N".
-- `r_subscribe` is to be checked by "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch".
+- `r_subscribe` is to be checked by "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; a reader's subscriptions share one watch".
 - `r_subscribe` is to be checked by "a rule added, retired and switched on again, and a grant it reads by revoked, given and expired, reach a subscriber as deltas".
 - `r_subscribe` is to be checked by "an author's first rules: a world where there was none, its rows sent as added, saying the world was built whole".
 - `r_subscribe` is to be checked by "a world the node must build anew (its rules ran out of their budget) sends its readers the answer whole, by whole, saying why".
@@ -1655,8 +1655,8 @@ The checks that exist:
 - "mutant cut: a file whose mutants weigh more than the cap is dealt out; one mutant over the cap is named" lives in "fkts/test/mutants-cut.test.ts".
 - "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N" guards `r_subscribe`.
 - "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N" lives in "fkts/test/perf/subscribe-rules.test.ts".
-- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch" guards `r_subscribe`.
-- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch" lives in "fkts/test/perf/subscribe.test.ts".
+- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; a reader's subscriptions share one watch" guards `r_subscribe`.
+- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; a reader's subscriptions share one watch" lives in "fkts/test/perf/subscribe.test.ts".
 - "probe: twin rule texts, a retired rule under negation, a mixed batch" guards `r_owner_rules`.
 - "probe: twin rule texts, a retired rule under negation, a mixed batch" lives in "fkts/test/rules-probe.test.ts".
 - "an aggregate reads its literals from the books a rule names, a fact of the rules lives in its author's book" guards `r_owner_rules`.
