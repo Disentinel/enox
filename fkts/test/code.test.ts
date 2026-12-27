@@ -1,12 +1,14 @@
-// CODE (src/code.ts): the owner's questions over a directory of code, under the JS model and the owner's own rules,
-// in ONE engine; after the load and after each edit, every question's published rows equal the whole world's.
+// CODE (src/code.ts): the owner's questions over a directory of code, under the JS model and the owner's own rules;
+// after the start, an edit, a new file and a deletion every question's published rows equal those of the code scanned
+// anew and evaluated whole.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { CodeWorld } from '../src/code.ts';
-import type { Fact } from '../src/facts.ts';
-import { SOURCE, wholeWorld } from './pods-harness.ts';
+import { DEFAULT_ROFL_BIN } from '../src/engine.ts';
+import { decodeCell, type Fact } from '../src/facts.ts';
 import { tmpDir } from './helpers.ts';
 
 const CORPUS: Record<string, string> = {
@@ -17,9 +19,10 @@ const CORPUS: Record<string, string> = {
 
 test('code: one engine keeps the owner\'s questions answered, its own rules over the JS model\'s, as files change', async () => {
   const root = tmpDir('code-corpus');
-  for (const [f, t] of Object.entries(CORPUS)) { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); }
-  const rules = path.join(tmpDir('code-rules'), 'mine.rofl');
-  fs.writeFileSync(rules, 'api(Name) :- exports_name[code](F, Name, "lib/b.ts").\n');
+  const write = (f: string, t: string) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
+  for (const [f, t] of Object.entries(CORPUS)) write(f, t);
+  const mine = path.join(tmpDir('code-rules'), 'mine.rofl');
+  fs.writeFileSync(mine, 'api(Name) :- exports_name[code](F, Name, "lib/b.ts").\n');
   // (what is published, as the node would hold it: a row comes at confidence 1 and goes at 0)
   const held = new Map<string, Map<string, string[]>>();
   const publish = async (facts: Fact[]) => {
@@ -33,30 +36,40 @@ test('code: one engine keeps the owner\'s questions answered, its own rules over
       if (f.confidence > 0) rows.set(f.source, row); else rows.delete(f.source);
     }
   };
-  const rows = (rel: string) => new Set([...(held.get(rel)?.values() ?? [])].map((r) => JSON.stringify(r)));
-  const { world, published } = await CodeWorld.start(root, { asks: ['api(Name)', 'exports_name(F, Name, File)'], rules: [rules], publish, book: 'b_0000000000000000', source: SOURCE });
+  // (a node of an edited file keeps the id it had, so a scan anew may name it otherwise: rows are compared without ids)
+  const seen = (rows: Iterable<string[]>) => [...rows].map((r) => JSON.stringify(r.filter((c) => !/^n[0-9a-f]{16}_/.test(c)))).sort();
+  const rows = (rel: string) => seen(held.get(rel)?.values() ?? []);
+  // THE ORACLE: a scan of its own to a file of facts, evaluated in a cache of its own.
+  const whole = (question: string) => {
+    const dir = tmpDir('code-whole');
+    const rofl = (...args: string[]) => execFileSync(DEFAULT_ROFL_BIN, args, { cwd: dir, env: { ...process.env, XDG_CACHE_HOME: dir }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    rofl('scan', root, '--out', 'facts.rofl');
+    const said = JSON.parse(rofl('ask', '--json', question, '@js', mine, 'facts.rofl')) as { rows: string[][] };
+    return seen(said.rows.map((r) => r.map((c) => String(decodeCell(c)))));
+  };
+  const EXPORTS = 'exports_name(F, Name, File)';
+  const { world, published } = await CodeWorld.start(root, { asks: ['api(Name)', EXPORTS], rules: [mine], publish, book: 'b_0000000000000000', dir: tmpDir('code-world') });
   try {
-    assert.equal(world.pods.length, 0, 'one engine');
-    assert.deepEqual(published.map((p) => p.by), ['anew', 'anew']);
-    const check = async () => {
-      assert.deepEqual(rows('exports_name'), (await wholeWorld(root)).rows);
-      const names = [...rows('exports_name')].map((r) => JSON.parse(r) as string[]).filter((r) => r[2] === 'lib/b.ts').map((r) => JSON.stringify([r[1]]));
-      assert.deepEqual(rows('api'), new Set(names));
+    const check = (names: string[]) => {
+      assert.deepEqual(rows('exports_name'), whole(EXPORTS));
+      assert.deepEqual(rows('api'), seen(names.map((n) => [n])));
     };
-    await check();
-    assert.ok(rows('api').has('["g"]'));
+    assert.deepEqual(published.map((p) => [p.added, p.removed])[0], [3, 0]);
+    check(['f', 'g', 'hb']);
 
-    fs.writeFileSync(path.join(root, 'lib/a.ts'), 'export function f() { return 1; }\nexport function h() { return 2; }\n');
-    let e = await world.edit('lib/a.ts');
-    assert.deepEqual(e.published.map((p) => p.by), ['levels', 'levels']);
-    assert.equal(e.published[0]!.added, 1);
-    assert.equal(e.published[0]!.removed, 1);
-    await check();
-    assert.ok(rows('api').has('["h"]') && !rows('api').has('["g"]'));
+    write('lib/a.ts', 'export function f() { return 1; }\nexport function h() { return 2; }\n');
+    assert.deepEqual((await world.refresh()).map((p) => [p.added, p.removed])[0], [1, 1]);
+    check(['f', 'h', 'hb']);
 
-    fs.writeFileSync(path.join(root, 'lib/n.ts'), "export * from './b';\n");
-    e = await world.edit('lib/n.ts');
-    assert.deepEqual(e.published.map((p) => p.by), ['anew', 'anew']);
-    await check();
+    write('lib/n.ts', 'export function n() { return 4; }\n');
+    write('lib/b.ts', "export * from './a';\nexport * from './n';\n");
+    await world.refresh();
+    check(['f', 'h', 'n']);
+
+    fs.rmSync(path.join(root, 'lib/n.ts'));
+    await world.refresh();
+    check(['f', 'h']);
+
+    assert.deepEqual((await world.refresh()).map((p) => p.facts), [0, 0], 'nothing moved, nothing published');
   } finally { await world.close(); }
 });

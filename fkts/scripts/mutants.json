@@ -5411,8 +5411,8 @@
   },
   {
    "id": "P1",
-   "title": "the coordinator publishes the answers that came, never retires those that went",
-   "file": "src/federation.ts",
+   "title": "the answers that came are published, those that went are never retired",
+   "file": "src/code.ts",
    "edits": [
     [
      "for (const [k, r] of this.held) if (!now.has(k)) {",
@@ -5420,21 +5420,7 @@
     ]
    ],
    "red": [
-    "pods: the coordinator subscriber equals the whole world after a load, a local edit, a cross-file edit and a deletion"
-   ]
-  },
-  {
-   "id": "P2",
-   "title": "the corpus the engines read lays the files in another order than their places, so an edit lands on another file",
-   "file": "src/federation.ts",
-   "edits": [
-    [
-     "  for (const f of files) {\n    const fs_",
-     "  for (const f of [...files].reverse()) {\n    const fs_"
-    ]
-   ],
-   "red": [
-    "pods: the coordinator subscriber equals the whole world after a load, a local edit, a cross-file edit and a deletion"
+    "code: one engine keeps the owner's questions answered, its own rules over the JS model's, as files change"
    ]
   },
   {

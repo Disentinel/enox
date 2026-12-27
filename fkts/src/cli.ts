@@ -12,7 +12,7 @@
 //   fkts serve [--port P] [--host H] [--public-url U] [--freshness S]
 //                  [--checkpoint-window S] [--backup-to DIR --backup-every S]
 //   fkts stdio                             MCP over stdin/stdout, no server
-//   fkts code DIR --ask 'rel(Args)' [--ask …] [--rules F.rofl[,G.rofl]] [--pods N] [--budget N]
+//   fkts code DIR --ask 'rel(Args)' [--ask …] [--rules F.rofl[,G.rofl]]
 //                                          a running node's questions over the JS/TS code in DIR, kept answered as
 //                                          the code changes (src/code.ts)
 //
@@ -26,6 +26,7 @@
 // growing, and a node past it fails loudly rather than swelling. The engine
 // is a separate process; together a node holding 200000 facts stays under
 // 1.5 GB resident while idle (r_bounded_memory, test/perf/memory.test.ts).
+import { createHash } from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { LocalIdentity } from './identity.ts';
@@ -115,13 +116,11 @@ async function serve(data: string, f: Record<string, string>): Promise<number> {
  *  node as its own facts; a file written or removed under the directory is taken as an edit. */
 async function code(data: string, url: string, argv: string[]): Promise<number> {
   const asks: string[] = [], rules: string[] = [];
-  let dir: string | undefined, pods = 0, budget: number | undefined;
+  let dir: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!, v = () => argv[++i] ?? '';
     if (a === '--ask') asks.push(v());
     else if (a === '--rules') rules.push(...v().split(',').filter(Boolean));
-    else if (a === '--pods') pods = Number(v());
-    else if (a === '--budget') budget = Number(v());
     else if (!a.startsWith('--')) dir = a;
     else v();
   }
@@ -130,13 +129,17 @@ async function code(data: string, url: string, argv: string[]): Promise<number> 
   if (!me) { process.stderr.write(`fkts code: no identity in ${data}: run init and serve first\n`); return 2; }
   const node = httpCaller(url, me);
   const t0 = performance.now();
-  const { world, published } = await CodeWorld.start(path.resolve(dir), {
-    asks, rules, pods, ...(budget ? { budget } : {}), book: bookOf(me.name),
+  const root = path.resolve(dir);
+  const { world, published } = await CodeWorld.start(root, {
+    asks, rules, book: bookOf(me.name), dir: path.join(path.resolve(data), 'code', createHash('sha256').update(root).digest('hex').slice(0, 16)),
     publish: async (facts) => { if (facts.length) await node('assert', { facts }); },
   });
-  const said = (p: { added: number; removed: number; by: string }[]) => p.map((x, i) => `${asks[i]}: +${x.added} -${x.removed} (${x.by})`).join('; ');
-  process.stdout.write(`${world.files.length} files of ${dir} answered in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${said(published)}\n`);
-  world.watch((file, r) => process.stdout.write(r instanceof Error ? `${file}: ${r.message}\n` : `${file}: ${said(r.published)} in ${(r.published[0]!.ms.engine / 1000).toFixed(1)} s\n`));
+  const said = (p: { added: number; removed: number }[]) => p.map((x, i) => `${asks[i]}: +${x.added} -${x.removed}`).join('; ');
+  process.stdout.write(`${dir} answered in ${((performance.now() - t0) / 1000).toFixed(1)} s: ${said(published)}\n`);
+  world.watch((r) => {
+    if (r instanceof Error) process.stdout.write(`${r.message}\n`);
+    else if (r.some((p) => p.facts)) process.stdout.write(`${said(r)} in ${(r.reduce((t, p) => t + p.ms.engine, 0) / 1000).toFixed(1)} s\n`);
+  });
   const stop = async () => { await world.close(); process.exit(0); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

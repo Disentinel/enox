@@ -558,10 +558,10 @@ export class World {
    *  evaluated again only where the engine could not take them so. Returns
    *  why it was evaluated again, or null if every part went by delta. */
   async apply(rofl: string, who: string, retract: string[]): Promise<string | null> {
-    let full: string | null = null;
-    if (retract.length) full = (await this.port.send({ op: 'edit', session: this.session.id, out: retract })).full ?? null;
-    if (rofl) full = (await this.port.send({ op: 'load', session: this.session.id, rofl, who })).full ?? full;
-    if (full !== null) await this.evaluate();
+    const r = await this.port.send({ op: 'edit', session: this.session.id, out: retract, rofl, who }) as { full?: string | null; partial?: boolean };
+    const full = r.full ?? null;
+    // (a rule that ran out of its budget by the delta is evaluated again too: only that says where it stopped)
+    if (full !== null || r.partial) await this.evaluate();
     return full;
   }
   async evaluate(): Promise<void> {

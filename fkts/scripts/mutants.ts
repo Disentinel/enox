@@ -48,10 +48,10 @@ import { cut } from './shard-cut.ts';
 const ROOT = path.join(import.meta.dirname, '..');
 const BUDGET_MS = 300_000;
 /** One shard is one run: at most 120 s; auto cuts shards to about TARGET_MS of measured mutants each, the rest of
- *  the budget left to the shard's baseline (a pods shard's: ~40 s under load) and to load. */
+ *  the budget left to the shard's baseline (a code shard's: ~40 s under load) and to load. */
 const SHARD_BUDGET_MS = 120_000;
 const TARGET_MS = 60_000;
-/** What a shard's planned mutants may cost: the budget less its baseline (every red test once, ~40 s for a pods
+/** What a shard's planned mutants may cost: the budget less its baseline (every red test once, ~40 s for a code
  *  shard under load). */
 const CAP_MS = SHARD_BUDGET_MS - 40_000;
 /** What one ordinary mutant costs when nothing was measured (2026-09-27). */
@@ -80,9 +80,9 @@ function args(): { only: Set<string> | null; extra: string | null; workers: numb
 
 /** What one mutant of a file costs, in ordinary mutants, where none of the
  *  file's mutants was ever measured (a fresh clone): the durability file kills
- *  and restarts child processes (2026-09-27); a pods mutant stands up a
- *  federation of engines and waits out the oracle's 15 s (2026-11-18). */
-const COST: Record<string, number> = { 'test/durability.test.ts': 3, 'test/pods.test.ts': 15, 'test/pods-probe.test.ts': 15 };
+ *  and restarts child processes (2026-09-27); a code mutant evaluates the JS
+ *  model over each state of its corpus twice, ~20 s (2026-12-27). */
+const COST: Record<string, number> = { 'test/durability.test.ts': 3, 'test/code.test.ts': 12 };
 
 function readCosts(): Record<string, number> {
   try { return JSON.parse(fs.readFileSync(COSTS, 'utf8')) as Record<string, number>; } catch { return {}; }

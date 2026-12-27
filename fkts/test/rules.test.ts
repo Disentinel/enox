@@ -116,12 +116,11 @@ test('an unbounded rule yields unknown with its budget named, and another identi
     assert.deepEqual(r.unknown?.map((u) => [u.identity, u.budget, u.unit]), [['alice', 20_000, 'steps']]);
     assert.match(r.unknown![0]!.reason, /budget_exhausted/);
     assert.ok(r.rows.length > 0 && (r.total ?? r.rows.length) <= 20_001);
-    // The same author's terminating rule shares her world and her budget: the
-    // engine fires a non-recursive rule once recursion settles, so under a
-    // runaway it is unknown with the budget named, never an empty answer.
-    // Everyone else still answers.
+    // The same author's terminating rule shares her world and her budget: what
+    // it found before the world stopped is answered, and the answer is unknown
+    // with the budget named. Everyone else still answers.
     const friend = (await post(n.url, '/ask', { query: 'friend(T)' }, { as: alice })).body as { rows: { cells: string[] }[]; unknown?: { identity: string; budget: number }[] };
-    assert.deepEqual(friend.rows.map((x) => x.cells[0]), []);
+    assert.deepEqual(friend.rows.map((x) => x.cells[0]), ['bob']);
     assert.deepEqual(friend.unknown?.map((u) => [u.identity, u.budget]), [['alice', 20_000]]);
     const bobs = (await post(n.url, '/ask', { query: 'edge(F, "bob", "knows", T)' }, { as: bob })).body as { rows: unknown[]; unknown?: unknown };
     assert.equal(bobs.rows.length, 3);

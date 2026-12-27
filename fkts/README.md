@@ -311,7 +311,7 @@ batches arrive. A **subscription** names one positive literal, e.g.
 `red(P, X)` or `red("home", X)` or `red[b_…](P, X)`; it is sent the whole
 answer once, then after every admitted batch only the rows that came and went.
 The rows come from the engine's own delta (`rofl serve` `watch`, in
-`@grafema/rofl` since 1.8.0), never from asking again, so a frame
+`@grafema/rofl`), never from asking again, so a frame
 after a batch costs about the batch, not the relation (measured, `npm run perf`,
 test/perf/subscribe.test.ts: a one-fact batch reaches the subscriber in
 26–43 ms at 10, 10 000 and 100 000 rows, where asking whole takes 25 ms, 0.25 s
@@ -447,13 +447,11 @@ each row, so nothing is said twice or missed across a restart.
 ## 10. Questions over a directory of code, kept answered as it changes
 
 `fkts code` keeps the node's questions over the JS/TS code of a directory
-answered: the directory is scanned, the JS model and your own rules evaluated
-by the engine's levels, and each question's rows published as the node's own
-facts, so a view (section 9) shows them and a subscriber is sent what moved. A
-file written or removed under the directory is scanned alone and settled again
-where it moved the world: the units it touched, not the world (`by: levels`);
-a file that comes, or one that moves the corpus's core (its listing, its
-strings), stands the engine up anew (`by: anew`). `src/code.ts`.
+answered. The directory is a world of the engine: its JS model, the files it
+scans and your own rules, evaluated once, kept on disk and live in memory. A
+file written, added or removed is scanned alone and taken by delta. Each
+question's rows are published as the node's own facts, so a view (section 9)
+shows them and a subscriber is sent what moved. `src/code.ts`.
 
 ```sh
 ./src/cli.ts serve &                                   # the node (section 3)
@@ -462,91 +460,36 @@ printf 'api(Name) :- exports_name[code](F, Name, "lib/b.ts").\n' > mine.rofl
 ./src/cli.ts assert --facts '[{"source":"api","relation":"fkts:view","target":"api(Name)","perspective":"view","confidence":1}]'
 ```
 ```
-3 files of ~/work/app answered in 4.3 s: api(Name): +3 -0 (anew); exports_name(F, Name, File): +5 -0 (anew)
-lib/a.ts: api(Name): +1 -1 (levels); exports_name(F, Name, File): +2 -2 (levels) in 0.2 s
+~/work/app answered in 3.4 s: api(Name): +3 -0; exports_name(F, Name, File): +5 -0
+api(Name): +1 -1; exports_name(F, Name, File): +2 -2 in 2.4 s
 ```
 
-- The engine needs `rofl serve` `volumes` (@grafema/rofl 1.8.1 or later, or
-  `ROFL_BIN` set to a `rofl` built in a Disentinel/rofl tree at main since
-  Disentinel/rofl#299, which brought them). The JS model and
-  the scanner are always those of the engine's own source, the package or the
-  tree it was built in, so the model matches the engine.
+- The JS model and the scanner are those of the `@grafema/rofl` package the
+  engine came with. `ROFL_BIN` must then be a package's `rofl` too: a binary
+  built in a Disentinel/rofl tree has no `rofl scan`.
 - The JS model's relations are in the book `code`: a rule of yours reads them
   as `exports_name[code](F, Name, File)`; an unbooked premise reads your own
   rules' conclusions.
 - Each question is one literal, one per relation; only the rules the
-  questions need run (`asks`, Disentinel/rofl docs/demand-cones.md).
-- One engine process. `--pods N` splits the corpus over N engine processes
-  (section 11); that is no way to speed, it exists for the federation's checks.
+  questions need run (Disentinel/rofl docs/demand-cones.md).
+- The world is kept under `<data>/code/`, a directory for each directory of
+  code, so the next start answers from it. It is a cache: remove it freely.
+- The answers are signed (owner, 2026-11-22): a row that came is published as
+  the node's facts, one that went is asserted again at confidence 0
+  (`Answers`), and one rule (`decodeRule`) reads them back as the question's
+  relation.
 
-## 11. Pods: each pod settles only its files, a coordinator holds the question
+**The oracle** (`test/code.test.ts`): the code scanned anew and evaluated whole
+in a cache of its own answers the same after the start, an edit, a new file
+behind an `export *`, and a deletion. The planted fault `P1` (a row that went
+is never retired) turns it red.
 
-A **pod** is a process of the engine's world by levels (`rofl serve` with
-`ROFL_FAR`, Disentinel/rofl docs/cli.md, *The nodes as processes*): every
-process runs the same levels over the same corpus and settles only the units
-of its block of files (whole leaves of four files); the units it reads of
-another pod it asks for over a unix socket, or TCP where `DIR/peers` says where
-each listens. The **root** is the coordinator's engine: it settles the units
-over more than one pod and answers the question. What crosses between pods is
-decided by the engine from the rules' keys: no relation is named here and no
-rule copied. `src/federation.ts`.
+## 11. Pods: gone with engine 2.x
 
-```
-  pod-0 (files A)                pod-1 (files B)
-  rofl serve, ROFL_FAR_ME=0      rofl serve, ROFL_FAR_ME=1
-  settles the units of A         settles the units of B
-          \   units, asked by relation, key, tree, firing   /
-           v                                               v
-      root (the coordinator's engine): the units over A and B, the question
-      coordinator node: the answers as its own signed facts
-      GET /subscribe?query=exports_name(F, Name, File)  -> full, then deltas
-```
-
-**An edit** goes to the root (`EngineNode.edit`, the engine's `volumes_edit`),
-which sends it to every pod; each settles again only its units the edit moved,
-and what they moved crosses as facts. An edit the levels cannot take (a file
-that comes, or the core of the corpus moving: the listing, the strings) stands
-the engines up anew over the corpus as it is now (`by: 'anew'`; else
-`'levels'`).
-
-**What is signed** is the coordinator's answers (owner, 2026-11-22): after each
-step the root's rows that came are published as the coordinator's facts and
-those that went re-asserted at confidence 0 (`Answers`); one rule
-(`decodeRule`) reads them back as the question's relation. The units cross
-between the pods of one owner unsigned. `why` on the coordinator reaches its
-signed batch; the root's `why` goes down into the pods' units.
-
-Run it (needs `ROFL_BIN`, a `rofl` with `volumes` built in its Disentinel/rofl
-tree: `rust/target/<profile>/rofl`, the JS model and the scanner are read from
-that same tree, so the model always matches the engine; the scanner builds
-its oxc binary there on first use):
-
-```sh
-export ROFL_BIN=/path/to/rofl/rust/target/fast/rofl   # in its tree, with volumes
-node --experimental-strip-types --no-warnings --test test/pods.test.ts test/pods-probe.test.ts   # the oracle, ~16 s
-npm run mutants -- --only P1,P2                                                                   # its planted faults, all red
-node --experimental-strip-types --no-warnings scripts/pods-cost.ts DIR 3                          # the cost on a corpus
-```
-
-The test and the cost script stand the federation up with
-`test/pods-harness.ts` (`Federation.start(root, pods)`): it scans the corpus
-with that tree's scanner (`scanner/cli.ts` of its JS model, domains/cs/software/code/js on main), evaluates under
-its JS model (`js.files` beside it, the question named by `asks`), cuts the facts by file
-(`splitFacts`: a node id's prefix `n<16 hex>_` names its file), writes the
-corpus in path order (`corpusText`: a file's place is its index, a pod's block
-a run of them, `podSize`), stands up a pod per block and the root at once
-(`EngineNode.start`), publishes the decode rule on the coordinator and its
-first answers, and subscribes.
-
-**The oracle** (`test/pods.test.ts`): the corpus scanned anew and evaluated in
-one engine answers the question; after the load, an edit that moves only its
-own file's rows, an edit on one pod that moves what files of the other pod
-offer (a function renamed behind `export *`), a deletion and a new file, the
-subscriber's rows equal it, row for row; all but the new file go by levels.
-A pod that reaches its wall (`budget`) refuses, and the federation refuses to
-stand up, naming the wall. The planted
-faults `P1` (the coordinator never retires an answer) and `P2` (the corpus
-laid in another order than the files' places) turn it red.
+Splitting one corpus over several engine processes stood on the engine's
+levels, which 2.x does not have: it evaluates a world on all cores of one
+process and spills to disk past its memory. The number is kept so that the
+sections after it stay where they are.
 
 ## 12. Moving a node written before the rename
 
