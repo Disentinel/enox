@@ -59,6 +59,7 @@ async function withTree(plant, mutate = (x) => x) {
   try {
     const heavy = (p) => /[\\/](node_modules|\.models)$/.test(p);
     cpSync(join(ROOT, 'fkts'), join(root, 'fkts'), { recursive: true, filter: (p) => !heavy(p) });
+    if (existsSync(join(ROOT, 'fkts', 'node_modules'))) symlinkSync(join(ROOT, 'fkts', 'node_modules'), join(root, 'fkts', 'node_modules'));
     for (const ex of readdirSync(join(ROOT, 'fkts', 'executors'))) {
       for (const h of ['node_modules', '.models']) {
         const from = join(ROOT, 'fkts', 'executors', ex, h);
@@ -291,12 +292,12 @@ describe('spec gate', { concurrency: true }, () => {
   });
 
   test('an accepted requirement whose checks guard no existing test fails the spec gate', async () => {
-    // A requirement that says something but has no guard at all, marked accepted.
-    const src = readFileSync(SPEC, 'utf8');
-    const { says, guards } = parseSpec(src);
-    const id = [...says.keys()].find((r) => !guards.some((g) => g.id === r));
-    assert.ok(id, 'the spec has a requirement without guards to plant this on');
-    const { code, out } = await withDefect((s) => afterFirstGuard(s, [`- \`${id}\` is accepted at "deadbeef".`]));
+    // A requirement not yet accepted, stripped of its guards and marked accepted.
+    const { says, accepted } = parseSpec(readFileSync(SPEC, 'utf8'));
+    const id = [...says.keys()].find((r) => !accepted.has(r));
+    assert.ok(id, 'the spec has an unaccepted requirement to plant this on');
+    const { code, out } = await withDefect((s) => afterFirstGuard(
+      s.split('\n').filter((l) => !l.endsWith(` guards \`${id}\`.`)).join('\n'), [`- \`${id}\` is accepted at "deadbeef".`]));
     assert.notEqual(code, 0);
     assert.match(checkLine(out, 6), /^FAIL 6 cases: /, out);
     assert.ok(out.includes(`accepted ${id} has no guard naming an existing test`), out);

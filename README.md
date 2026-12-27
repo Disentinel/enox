@@ -37,11 +37,24 @@ The node comes up on `http://localhost:3700` with a web UI at `/`, a REST API un
 `/api`, and an MCP endpoint at `/mcp`. See **[`personal-node/README.md`](personal-node/README.md)**
 for configuration, share/transfer, and MCP setup.
 
+Want an agent whose answers come with a proof? Run **[`fkts/`](fkts/README.md)**, the node
+on the [ROFL](https://github.com/Disentinel/rofl) engine: every fact is signed by who said
+it, rules derive new facts from them, and `why` / `whynot` explain each answer. It needs
+Node 22.6+ and no database, and plugs into an MCP client over stdio:
+
+```bash
+cd fkts && npm install
+./src/cli.ts init --name node.example.org     # prints a recovery code once: write it down
+claude mcp add --scope user fkts -- node --experimental-strip-types --no-warnings "$PWD/src/cli.ts" stdio
+```
+
 ## Repository layout
 
 | Path | What it is |
 |---|---|
 | **[`personal-node/`](personal-node/README.md)** | **Recommended.** The polished, full-featured **single-owner** node: shares & artifacts, knowledge transfer via revocable share capsules with a content-digest manifest, MCP tools with session renewal, a React graph/wiki UI, REST + MCP. Ships with its own `docker-compose.yml` — `cd personal-node && docker compose up`. **Start here to self-host.** |
+| **[`fkts/`](fkts/README.md)** | **FKTS**, the Federated Knowledge Tracking Server: the Enox node on the ROFL engine. A log of signed facts as the only truth, rules, `ask` / `why` / `whynot`, subscriptions, hooks, federation; MCP over stdio and HTTP (OAuth), REST and a CLI. Its data directory is not interchangeable with `personal-node/`; `import_enox` copies a graph in. |
+| [`spec/`](spec/enox.rofl.md) | What an Enox node must do, as an executable ROFL document (in Russian): each requirement with its source and the tests that hold it. `spec/check.mjs` checks it in CI. |
 | [`org-node/`](org-node/README.md) | Multi-tenant node for teams (per-user bearer tokens, isolation, per-user `asserted_by` attribution, admin console). **WIP: being rebuilt on a shared core; it currently lacks the share / artifact transfer layer.** Use `personal-node/` unless you specifically need multi-tenant auth today. |
 | [`PROTOCOL.md`](PROTOCOL.md) | The normative protocol specification — **Draft v0.2**. Entities & URI scheme, relations, perspectives, federation, and shares. |
 | [`schema.md`](schema.md) | The JSONL edge/node interchange format at a glance. |
@@ -115,6 +128,8 @@ This is an early, working protocol implementation, not turnkey production softwa
   best-effort (an optional LLM link-judge assists but is not battle-tested at scale).
 - **Federation** — the URI scheme and per-node references are in place; hardened discovery,
   auth, and consistency across many nodes are still maturing.
+- **`fkts/`** — in daily use on one personal node; the engine is pinned to `@grafema/rofl`
+  1.8.1, not yet moved to 2.x. Run from a checkout: there is no npm package or image yet.
 - **`org-node/`** — multi-tenant node is **WIP**: being rebuilt on a shared core and does
   not yet have the share/artifact transfer layer that `personal-node/` ships.
 

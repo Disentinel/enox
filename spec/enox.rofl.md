@@ -294,6 +294,7 @@ Declared as facts:
 - `r_single_writer` is to be checked by "a second serve or stdio on a data directory another process holds refuses to start, names the holder and changes nothing".
 - `r_single_writer` says "only the process that holds the lock signs: when a serve holds the directory, local signing operations hand their facts to it and it signs them one at a time, so concurrent local writes never become two successors of the node's own head".
 - `r_single_writer` is to be checked by "eight concurrent local publishes through one serve are all admitted, in one chain, and the node records no fork of its own identity".
+- `r_single_writer` is to be checked by "a lock left by the last life of this very process (a restarted container: same host, same pid) is stale; one this process holds is not".
 - `r_compat_parity` is about `enox`.
 - `r_compat_parity` binds as `must`.
 - `r_compat_parity` says "the Enox tools answer like the Enox they replace on the same data: recall uses meaning as well as names, semantic_search carries age_days and stale, proof_depth is an integer, the embedder runs in bounded memory and survives writes during its read, updates and deletes stay fast, a read after a write meets the one-second bound under load, and why agrees with ask".
@@ -407,7 +408,7 @@ Declared as facts:
 - `r_engine_memory_wall` binds as `must`.
 - `r_engine_memory_wall` says "an engine that refuses every operation because it is at the memory it may use is never reported as the question's fault: each question gets 503 engine_out_of_memory, health names the wall and since when, and the node answers again once memory is freed".
 - `r_engine_memory_wall` is stated in "rofl.enox.dev answered every ask bad_query from 2026-12-14 16:42Z while health was clean: the engine's memory watcher counted the whole machine and refused, and the node blamed the question".
-- `r_engine_memory_wall` is to be checked by "test/memwall.test.ts: an engine behind a switch that refuses as at its wall gives 503 engine_out_of_memory for a fact and a derived question, a health warning, and answers again once the switch is off".
+- `r_engine_memory_wall` is to be checked by "an engine at its memory wall: 503 engine_out_of_memory and a health warning, never bad_query; answers again once memory is freed".
 - `r_bounded_reads` is about `hybrid`.
 - `r_bounded_reads` binds as `should`.
 - `r_bounded_reads` says "reads that grow with the log page: chain takes a limit and a cursor; semantic_search cuts descriptions to a length the caller may set (300 characters by default); why and whynot answer only for books whose facts the question can match, and an axiom names its batch, its admission number and its claim".
@@ -462,6 +463,9 @@ Declared as facts:
 - `r_owner_rules` is to be checked by "a rule in the owner's book derives a predicate that ask answers and why explains with that rule".
 - `r_owner_rules` is to be checked by "a rule that concludes a built-in predicate or exceeds the budget is refused at admission and stored facts and grants are unchanged".
 - `r_owner_rules` is to be checked by "a rule written by a delegated session derives for the owner, and goes inert once that session is revoked".
+- `r_owner_rules` is to be checked by "probe: twin rule texts, a retired rule under negation, a mixed batch".
+- `r_owner_rules` is to be checked by "an aggregate reads its literals from the books a rule names, a fact of the rules lives in its author's book".
+- `r_owner_rules` is to be checked by "a runaway rule of the owner is refused by the trial in a fork of the kept world, and the world and its subscribers are untouched".
 - `r_session_identity` is about `hybrid`.
 - `r_session_identity` binds as `must`.
 - `r_session_identity` says "each session the owner approves over OAuth writes as its own identity, delegated by the owner's identity and named after its grant, so the signer of a write says which session made it; revoking the grant ends that identity's delegation".
@@ -474,6 +478,7 @@ Declared as facts:
 - `r_session_identity` is to be checked by "a session token is refused for operator_token, the OAuth grant list and revocation, and after the owner's key rotates no session identity can write until approved again".
 - `r_session_identity` is to be checked by "a reader granted the owner's book reads what a session wrote while delegated, still reads it after the session is revoked, and a stranger reads none of it".
 - `r_session_identity` is to be checked by "a session that deletes an edge the owner or another session asserted removes it from live and from every Enox read alike, and conf shows it retired".
+- `r_session_identity` is to be checked by "a rule of a reader the owner granted reads what a session wrote; a rule of a stranger does not".
 - `r_perspective_export` is about `hybrid`.
 - `r_perspective_export` binds as `should`.
 - `r_perspective_export` says "the owner can export the live facts of one perspective as a deterministic sorted dump, byte-identical for the same state, fit for keeping in git".
@@ -503,6 +508,89 @@ Declared as facts:
 - `r_balanced` says "the restricting kinds, security, reliability, constraint and gate, and the enabling kinds, feature and model, stay within a factor of one and a half of each other, and no kind is empty; a skew fails the spec check".
 - `r_balanced` is stated in "owner 2026-09-26: a skew must be caught at once".
 - `r_balanced` is to be checked by "flipping features to security past 3/2 fails balance".
+
+### Подписки, виды, хуки, код и поды (2026-11 и 2026-12)
+
+> Эти возможности пришли в `fkts/` раньше требований; здесь они записаны по `fkts/README.md` и по тестам, которые их держат.
+
+Требования раздела:
+
+- `r_subscribe` is about `hybrid`.
+- `r_subscribe` binds as `must`.
+- `r_subscribe` says "a subscription to one positive literal is sent the whole answer once and then, after every admitted batch, only the rows that came and went, equal to what ask answers at that head; a frame's cost grows with the rows that moved, not with the book".
+- `r_subscribe` says "a rule added, retired or switched on again, and a grant given, revoked or expired, reach a subscriber as deltas; where the rows cannot be carried over, the whole answer is sent again and the frame says why".
+- `r_subscribe` is stated in "fkts/README.md#9".
+- `r_subscribe` is to be checked by "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N".
+- `r_subscribe` is to be checked by "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch".
+- `r_subscribe` is to be checked by "a rule added, retired and switched on again, and a grant it reads by revoked, given and expired, reach a subscriber as deltas".
+- `r_subscribe` is to be checked by "an author's first rules: a world where there was none, its rows sent as added, saying the world was built whole".
+- `r_subscribe` is to be checked by "a world the node must build anew (its rules ran out of their budget) sends its readers the answer whole, by whole, saying why".
+- `r_subscribe` is to be checked by "the rebuild oracle says no where ask says yes: a kept rule world that lost a rule behind the node's back".
+- `r_subscribe` is to be checked by "a subscriber to red(P, X) is sent the whole answer, then +2 on the update and −1 on an acceptance; the journal says why".
+- `r_subscribe_access` is about `access`.
+- `r_subscribe_access` binds as `must`.
+- `r_subscribe_access` says "a subscriber is sent only the rows ask would answer it at that moment, on every path by which its access changes: grant, export, expiry, revocation".
+- `r_subscribe_access` is stated in "fkts/README.md#9".
+- `r_subscribe_access` is to be checked by "a subscriber sees only what it may read: no grant, nothing; a grant, the rows; the grant expired, nothing again".
+- `r_view` is about `hybrid`.
+- `r_view` binds as `must`.
+- `r_view` says "a view is a fact in the owner's book naming a literal; the node serves its page, and the page shows that literal's subscription".
+- `r_view` is stated in "fkts/README.md#9".
+- `r_view` is to be checked by "a view published in the owner's book is served as a page and its events are the literal's subscription".
+- `r_view_page_safe` is about `access`.
+- `r_view_page_safe` binds as `must`.
+- `r_view_page_safe` says "the view page runs only its own script, talks only to its own origin and is framed by nobody, and no request path a URL parser would read as another host or directory is served".
+- `r_view_page_safe` is stated in "fkts/README.md#9".
+- `r_view_page_safe` is to be checked by "a request path that is not one single-slash absolute path is refused: the view page is never served under //host".
+- `r_view_page_safe` is to be checked by "the view page fetches only its own origin, from the view's owner and name, under a CSP that holds its own script".
+- `r_view_link` is about `access`.
+- `r_view_link` binds as `must`.
+- `r_view_link` says "a view link opens one view of one node, by its definition at signing, with its issuer's own access, until it expires, is revoked, its key stops being valid or the view is redefined; each of these also ends the streams already open, with no moment between an open's checks and its stream".
+- `r_view_link` says "the link is never in a request line, has one spelling, names the node it is for, and its open streams are bounded".
+- `r_view_link` is stated in "fkts/README.md#9".
+- `r_view_link` is to be checked by "a link is bound to the view's definition: redefined, its open stream ends and the link opens nothing".
+- `r_view_link` is to be checked by "a revoke admitted while a link's stream opens always ends the stream".
+- `r_view_link` is to be checked by "a revoke queued behind a link's open ends the stream, and one queued before refuses the open: no slot between check and registration".
+- `r_view_link` is to be checked by "rotating the issuer's key ends its links' open streams".
+- `r_view_link` is to be checked by "view_link takes the node's identity from an unauthenticated health only over loopback or HTTPS; otherwise --aud, which health must match".
+- `r_view_link` is to be checked by "open streams are capped per link and per reader; a forged link is refused without waiting on the node's queue".
+- `r_view_link` is to be checked by "a link has one spelling: a non-canonical base64url of its claims or signature is refused".
+- `r_view_link` is to be checked by "a grantee's view link opens the view's stream with the grantee's rows only; another view, another node, expired, tampered, revoked links are refused; the link is never in a request line".
+- `r_one_key_one_identity` is about `identity`.
+- `r_one_key_one_identity` binds as `must`.
+- `r_one_key_one_identity` says "a key signs for one identity only: an identity document listing a key that another identity's document already lists is refused".
+- `r_one_key_one_identity` is stated in "fkts/README.md#9".
+- `r_one_key_one_identity` is to be checked by "an identity document listing another identity's key is refused: a key signs for one identity only".
+- `r_hook` is about `hybrid`.
+- `r_hook` binds as `must`.
+- `r_hook` says "an outside event is admitted as the node's own facts only when its delivery is signed with the secret of a hook set up on the node's disk, and a rule over those facts may derive an intent".
+- `r_hook` is stated in "fkts/README.md#13".
+- `r_hook` is to be checked by "a signed hook delivery becomes the node's facts and a rule over them an intent; a bad signature or an unknown hook is refused".
+- `r_library_from_git` is about `hybrid`.
+- `r_library_from_git` binds as `must`.
+- `r_library_from_git` says "a ROFL library or a tree of books is kept on a node with Git as its source: a scan publishes only what changed and retires what is gone; an edit made on the node goes back to Git by an intent and leaves once Git holds it".
+- `r_library_from_git` says "landed pull requests, and open ones that wait for the owner, are facts of the scan, and a rule over them may wake an executor once".
+- `r_library_from_git` is stated in "fkts/README.md#13".
+- `r_library_from_git` is to be checked by "a word written as a string is read into the library's atoms, from a book the library may read".
+- `r_library_from_git` is to be checked by "a pull request waits for the owner: green, not a draft, mergeable; retired when it stops; kept when GitHub does not answer".
+- `r_library_from_git` is to be checked by "watch asks GitHub every poll and publishes only when what awaits changed".
+- `r_library_from_git` is to be checked by "a pull request labelled queue does not wait for the owner: the merge train lands it".
+- `r_library_from_git` is to be checked by "a landed pull request is a fact of the scan, and a rule over it wakes the routine once".
+- `r_library_from_git` is to be checked by "an executor of its own, with no fact yet, wakes on what the library says wake of".
+- `r_library_from_git` is to be checked by "the scan maps Git into rules, an edit on the node goes to Git by an intent and leaves when Git holds it".
+- `r_library_from_git` is to be checked by "a tree of books is kept from Git: each leaf directory a book with its parent's files, retired when gone, exported".
+- `r_code_questions` is about `hybrid`.
+- `r_code_questions` binds as `must`.
+- `r_code_questions` says "the owner's questions over a directory of code are kept answered as its files change, by the engine's JS model and the owner's own rules, each answer a signed fact of the node".
+- `r_code_questions` is stated in "fkts/README.md#10".
+- `r_code_questions` is to be checked by "code: one engine keeps the owner's questions answered, its own rules over the JS model's, as files change".
+- `r_pods` is about `architecture`.
+- `r_pods` binds as `must`.
+- `r_pods` says "a corpus split over several engine processes answers exactly as one engine over the whole, after a load, an edit, a new file and a deletion; a process that reaches its wall refuses and names it".
+- `r_pods` is stated in "fkts/README.md#11".
+- `r_pods` is to be checked by "probe: chain over three pods; a new re-exporting file; a named re-export with rename; the middle of the chain deleted".
+- `r_pods` is to be checked by "pods: the coordinator subscriber equals the whole world after a load, a local edit, a cross-file edit and a deletion".
+- `r_pods` is to be checked by "pods: a pod that reaches its wall refuses, and the federation refuses to stand up, saying the wall".
 
 ### Архитектура FKTS (решения 2026-09-26)
 
@@ -575,6 +663,7 @@ Declared as facts:
 - `r_executors_off_read_path` says "an executor such as an embedder runs outside the process that answers reads, so a busy executor never delays an ask".
 - `r_executors_off_read_path` is stated in "migration rehearsal 2026-09-26: smart-node MCP reads hung over 60 s while its embed worker ran".
 - `r_executors_off_read_path` is to be checked by "an ask answers within one second while an executor saturates its CPU budget".
+- `r_executors_off_read_path` is to be checked by "an executor over its CPU budget is stopped by the soft limit's SIGXCPU, not the hard limit's SIGKILL".
 
 ### Идентичность, подпись и время
 
@@ -787,6 +876,8 @@ Declared as facts:
 - `r_mutation_gate` says "the mutation harness lives in the repository and runs as a gate: every listed mutant must turn at least one test red, except the ones marked as surviving by design with a reason".
 - `r_mutation_gate` is stated in "owner rule: a gate that never said no is an assumption".
 - `r_mutation_gate` is to be checked by "the mutation gate fails when a listed mutant survives".
+- `r_mutation_gate` is to be checked by "mutant cut: two shards asked cannot hold 120 s of mutants under 45 s each; three are cut, heaviest first, each under it".
+- `r_mutation_gate` is to be checked by "mutant cut: a file whose mutants weigh more than the cap is dealt out; one mutant over the cap is named".
 
 > Решения по итогам проверки (2026-09-26): допустимое расхождение часов
 > для документов и батчей из будущего равно окну свежести (300 с);
@@ -915,6 +1006,21 @@ Kinds of the requirements:
 - `r_fact_id_derived` is of `model`.
 - `r_confidence` is of `model`.
 - `r_perspective` is of `model`.
+- `r_subscribe` is of `feature`.
+- `r_subscribe_access` is of `security`.
+- `r_subscribe_access` resists "a reader who keeps a stream open to go on reading a book after its access ended, or to see rows of a book it was never granted".
+- `r_view` is of `feature`.
+- `r_view_page_safe` is of `security`.
+- `r_view_page_safe` resists "someone who lures the operator to a crafted link so that the page sends the operator's token to another host".
+- `r_view_link` is of `security`.
+- `r_view_link` resists "whoever holds, forges, alters, replays or floods with a view link to read more than its issuer may, longer than it was given for, or on another node".
+- `r_one_key_one_identity` is of `security`.
+- `r_one_key_one_identity` resists "an identity that lists another's public key as its own so that the other's signatures, requests or links read as its own".
+- `r_hook` is of `security`.
+- `r_hook` resists "anyone on the internet who posts a made-up delivery to set the node's executors to work".
+- `r_library_from_git` is of `feature`.
+- `r_code_questions` is of `feature`.
+- `r_pods` is of `feature`.
 
 > Решение 2026-09-27 по реальным данным (импорт 22371 сущности, 162245
 > фактов): снапшот движка открывается за 74–80 с, повтор журнала — за 15.5 с,
@@ -1525,6 +1631,90 @@ The checks that exist:
 - "a session that deletes an edge the owner or another session asserted removes it from live and from every Enox read alike, and conf shows it retired" lives in "fkts/test/sessions.test.ts".
 - "a session's grant, export, delegation, trust or follow is refused at admission, a stranger it named reads nothing, and the owner's grant still works" guards `r_session_no_access_control`.
 - "a session's grant, export, delegation, trust or follow is refused at admission, a stranger it named reads nothing, and the owner's grant still works" lives in "fkts/test/sessions.test.ts".
+- "code: one engine keeps the owner's questions answered, its own rules over the JS model's, as files change" guards `r_code_questions`.
+- "code: one engine keeps the owner's questions answered, its own rules over the JS model's, as files change" lives in "fkts/test/code.test.ts".
+- "an executor over its CPU budget is stopped by the soft limit's SIGXCPU, not the hard limit's SIGKILL" guards `r_executors_off_read_path`.
+- "an executor over its CPU budget is stopped by the soft limit's SIGXCPU, not the hard limit's SIGKILL" lives in "fkts/test/executor.test.ts".
+- "a signed hook delivery becomes the node's facts and a rule over them an intent; a bad signature or an unknown hook is refused" guards `r_hook`.
+- "a signed hook delivery becomes the node's facts and a rule over them an intent; a bad signature or an unknown hook is refused" lives in "fkts/test/hooks.test.ts".
+- "a word written as a string is read into the library's atoms, from a book the library may read" guards `r_library_from_git`.
+- "a word written as a string is read into the library's atoms, from a book the library may read" lives in "fkts/test/library-atom.test.ts".
+- "a pull request waits for the owner: green, not a draft, mergeable; retired when it stops; kept when GitHub does not answer" guards `r_library_from_git`.
+- "a pull request waits for the owner: green, not a draft, mergeable; retired when it stops; kept when GitHub does not answer" lives in "fkts/test/library-github.test.ts".
+- "watch asks GitHub every poll and publishes only when what awaits changed" guards `r_library_from_git`.
+- "watch asks GitHub every poll and publishes only when what awaits changed" lives in "fkts/test/library-github.test.ts".
+- "a pull request labelled queue does not wait for the owner: the merge train lands it" guards `r_library_from_git`.
+- "a pull request labelled queue does not wait for the owner: the merge train lands it" lives in "fkts/test/library-github.test.ts".
+- "a landed pull request is a fact of the scan, and a rule over it wakes the routine once" guards `r_library_from_git`.
+- "a landed pull request is a fact of the scan, and a rule over it wakes the routine once" lives in "fkts/test/library-wake.test.ts".
+- "an executor of its own, with no fact yet, wakes on what the library says wake of" guards `r_library_from_git`.
+- "an executor of its own, with no fact yet, wakes on what the library says wake of" lives in "fkts/test/library-wake.test.ts".
+- "the scan maps Git into rules, an edit on the node goes to Git by an intent and leaves when Git holds it" guards `r_library_from_git`.
+- "the scan maps Git into rules, an edit on the node goes to Git by an intent and leaves when Git holds it" lives in "fkts/test/library.test.ts".
+- "a tree of books is kept from Git: each leaf directory a book with its parent's files, retired when gone, exported" guards `r_library_from_git`.
+- "a tree of books is kept from Git: each leaf directory a book with its parent's files, retired when gone, exported" lives in "fkts/test/library.test.ts".
+- "a lock left by the last life of this very process (a restarted container: same host, same pid) is stale; one this process holds is not" guards `r_single_writer`.
+- "a lock left by the last life of this very process (a restarted container: same host, same pid) is stale; one this process holds is not" lives in "fkts/test/lock.test.ts".
+- "an engine at its memory wall: 503 engine_out_of_memory and a health warning, never bad_query; answers again once memory is freed" guards `r_engine_memory_wall`.
+- "an engine at its memory wall: 503 engine_out_of_memory and a health warning, never bad_query; answers again once memory is freed" lives in "fkts/test/memwall.test.ts".
+- "mutant cut: two shards asked cannot hold 120 s of mutants under 45 s each; three are cut, heaviest first, each under it" guards `r_mutation_gate`.
+- "mutant cut: two shards asked cannot hold 120 s of mutants under 45 s each; three are cut, heaviest first, each under it" lives in "fkts/test/mutants-cut.test.ts".
+- "mutant cut: a file whose mutants weigh more than the cap is dealt out; one mutant over the cap is named" guards `r_mutation_gate`.
+- "mutant cut: a file whose mutants weigh more than the cap is dealt out; one mutant over the cap is named" lives in "fkts/test/mutants-cut.test.ts".
+- "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N" guards `r_subscribe`.
+- "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N" lives in "fkts/test/perf/subscribe-rules.test.ts".
+- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch" guards `r_subscribe`.
+- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch" lives in "fkts/test/perf/subscribe.test.ts".
+- "probe: chain over three pods; a new re-exporting file; a named re-export with rename; the middle of the chain deleted" guards `r_pods`.
+- "probe: chain over three pods; a new re-exporting file; a named re-export with rename; the middle of the chain deleted" lives in "fkts/test/pods-probe.test.ts".
+- "pods: the coordinator subscriber equals the whole world after a load, a local edit, a cross-file edit and a deletion" guards `r_pods`.
+- "pods: the coordinator subscriber equals the whole world after a load, a local edit, a cross-file edit and a deletion" lives in "fkts/test/pods.test.ts".
+- "pods: a pod that reaches its wall refuses, and the federation refuses to stand up, saying the wall" guards `r_pods`.
+- "pods: a pod that reaches its wall refuses, and the federation refuses to stand up, saying the wall" lives in "fkts/test/pods.test.ts".
+- "probe: twin rule texts, a retired rule under negation, a mixed batch" guards `r_owner_rules`.
+- "probe: twin rule texts, a retired rule under negation, a mixed batch" lives in "fkts/test/rules-probe.test.ts".
+- "an aggregate reads its literals from the books a rule names, a fact of the rules lives in its author's book" guards `r_owner_rules`.
+- "an aggregate reads its literals from the books a rule names, a fact of the rules lives in its author's book" lives in "fkts/test/rules.test.ts".
+- "a rule of a reader the owner granted reads what a session wrote; a rule of a stranger does not" guards `r_session_identity`.
+- "a rule of a reader the owner granted reads what a session wrote; a rule of a stranger does not" lives in "fkts/test/sessions.test.ts".
+- "a rule added, retired and switched on again, and a grant it reads by revoked, given and expired, reach a subscriber as deltas" guards `r_subscribe`.
+- "a rule added, retired and switched on again, and a grant it reads by revoked, given and expired, reach a subscriber as deltas" lives in "fkts/test/subscribe-rules.test.ts".
+- "an author's first rules: a world where there was none, its rows sent as added, saying the world was built whole" guards `r_subscribe`.
+- "an author's first rules: a world where there was none, its rows sent as added, saying the world was built whole" lives in "fkts/test/subscribe-rules.test.ts".
+- "a world the node must build anew (its rules ran out of their budget) sends its readers the answer whole, by whole, saying why" guards `r_subscribe`.
+- "a world the node must build anew (its rules ran out of their budget) sends its readers the answer whole, by whole, saying why" lives in "fkts/test/subscribe-rules.test.ts".
+- "a runaway rule of the owner is refused by the trial in a fork of the kept world, and the world and its subscribers are untouched" guards `r_owner_rules`.
+- "a runaway rule of the owner is refused by the trial in a fork of the kept world, and the world and its subscribers are untouched" lives in "fkts/test/subscribe-rules.test.ts".
+- "the rebuild oracle says no where ask says yes: a kept rule world that lost a rule behind the node's back" guards `r_subscribe`.
+- "the rebuild oracle says no where ask says yes: a kept rule world that lost a rule behind the node's back" lives in "fkts/test/subscribe-rules.test.ts".
+- "a subscriber to red(P, X) is sent the whole answer, then +2 on the update and −1 on an acceptance; the journal says why" guards `r_subscribe`.
+- "a subscriber to red(P, X) is sent the whole answer, then +2 on the update and −1 on an acceptance; the journal says why" lives in "fkts/test/subscribe.test.ts".
+- "a subscriber sees only what it may read: no grant, nothing; a grant, the rows; the grant expired, nothing again" guards `r_subscribe_access`.
+- "a subscriber sees only what it may read: no grant, nothing; a grant, the rows; the grant expired, nothing again" lives in "fkts/test/subscribe.test.ts".
+- "a view published in the owner's book is served as a page and its events are the literal's subscription" guards `r_view`.
+- "a view published in the owner's book is served as a page and its events are the literal's subscription" lives in "fkts/test/subscribe.test.ts".
+- "a request path that is not one single-slash absolute path is refused: the view page is never served under //host" guards `r_view_page_safe`.
+- "a request path that is not one single-slash absolute path is refused: the view page is never served under //host" lives in "fkts/test/viewlink-attacks.test.ts".
+- "the view page fetches only its own origin, from the view's owner and name, under a CSP that holds its own script" guards `r_view_page_safe`.
+- "the view page fetches only its own origin, from the view's owner and name, under a CSP that holds its own script" lives in "fkts/test/viewlink-attacks.test.ts".
+- "a link is bound to the view's definition: redefined, its open stream ends and the link opens nothing" guards `r_view_link`.
+- "a link is bound to the view's definition: redefined, its open stream ends and the link opens nothing" lives in "fkts/test/viewlink-attacks.test.ts".
+- "a revoke admitted while a link's stream opens always ends the stream" guards `r_view_link`.
+- "a revoke admitted while a link's stream opens always ends the stream" lives in "fkts/test/viewlink-attacks.test.ts".
+- "a revoke queued behind a link's open ends the stream, and one queued before refuses the open: no slot between check and registration" guards `r_view_link`.
+- "a revoke queued behind a link's open ends the stream, and one queued before refuses the open: no slot between check and registration" lives in "fkts/test/viewlink-attacks.test.ts".
+- "rotating the issuer's key ends its links' open streams" guards `r_view_link`.
+- "rotating the issuer's key ends its links' open streams" lives in "fkts/test/viewlink-attacks.test.ts".
+- "view_link takes the node's identity from an unauthenticated health only over loopback or HTTPS; otherwise --aud, which health must match" guards `r_view_link`.
+- "view_link takes the node's identity from an unauthenticated health only over loopback or HTTPS; otherwise --aud, which health must match" lives in "fkts/test/viewlink-attacks.test.ts".
+- "open streams are capped per link and per reader; a forged link is refused without waiting on the node's queue" guards `r_view_link`.
+- "open streams are capped per link and per reader; a forged link is refused without waiting on the node's queue" lives in "fkts/test/viewlink-attacks.test.ts".
+- "a link has one spelling: a non-canonical base64url of its claims or signature is refused" guards `r_view_link`.
+- "a link has one spelling: a non-canonical base64url of its claims or signature is refused" lives in "fkts/test/viewlink-attacks.test.ts".
+- "an identity document listing another identity's key is refused: a key signs for one identity only" guards `r_one_key_one_identity`.
+- "an identity document listing another identity's key is refused: a key signs for one identity only" lives in "fkts/test/viewlink-attacks.test.ts".
+- "a grantee's view link opens the view's stream with the grantee's rows only; another view, another node, expired, tampered, revoked links are refused; the link is never in a request line" guards `r_view_link`.
+- "a grantee's view link opens the view's stream with the grantee's rows only; another view, another node, expired, tampered, revoked links are refused; the link is never in a request line" lives in "fkts/test/viewlink.test.ts".
 
 ## Что выводится
 

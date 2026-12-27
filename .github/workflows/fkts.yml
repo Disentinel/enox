@@ -1,11 +1,10 @@
-# FKTS (fkts/): the suite and the mutant gate on every push to spec/enox-rofl and every pull request into it. Removing it is this one file.
+# FKTS (fkts/): the suite, the mutant gate and the spec gate (spec/) on every push to master and every pull request. Removing it is this one file.
 name: fkts
 
 on:
   push:
-    branches: [spec/enox-rofl]
+    branches: [master]
   pull_request:
-    branches: [spec/enox-rofl]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -83,6 +82,25 @@ jobs:
         working-directory: ${{ github.workspace }}
       - run: npm test
         env: { ROFL_BIN: '${{ github.workspace }}/rofl/rust/target/fast/rofl' }
+
+  # spec/enox.rofl.md: every requirement read, typed, sourced and guarded by a test that exists, every test guarding one.
+  spec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: fkts/package-lock.json }
+      - run: npm ci
+        working-directory: fkts
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.ROFL_REPO }}', ref: '${{ env.ROFL_REF }}', path: rofl }
+      - run: npm ci --ignore-scripts
+        working-directory: rofl
+      - run: node spec/check.mjs
+        env: { ROFL_DIR: '${{ github.workspace }}/rofl' }
+      - run: node --test spec/check.test.mjs
+        env: { ROFL_DIR: '${{ github.workspace }}/rofl' }
 
   # The cut of the mutant gate, once, by what each mutant cost in the last run here: every job of the matrix reads it.
   plan:

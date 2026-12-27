@@ -12,6 +12,19 @@ against a fresh throwaway data directory. The outputs are real but abridged,
 and long hashes are shortened with `…`. The only line you should change is
 the `DEMO=` line in step 2.
 
+**In a hurry: a node of your own as an agent's MCP server.** From this directory:
+
+```sh
+npm install
+./src/cli.ts init --name node.example.org     # prints the recovery code once: write it down
+claude mcp add --scope user fkts -- node --experimental-strip-types --no-warnings "$PWD/src/cli.ts" stdio
+```
+
+The data goes to `~/.fkts`. For any other MCP client the command is the part after `--`
+(section 5). One process holds the data at a time, so for several clients at once run
+`serve` and connect them to `http://127.0.0.1:7380/mcp` with the operator token (section 6).
+The sections below go through the same steps slowly, on throwaway data.
+
 ## 1. Prerequisites
 
 ```sh
