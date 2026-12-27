@@ -1,0 +1,311 @@
+{
+ "note": "Every place in src/ and executors/ that writes to disk, runs a timer or queue, speaks a wire format, or checks who someone is. npm run census fails on any place not listed here, and on any listed place no longer found (r_minimal_parts). A dependency of an executor package is listed with its reason; the core has none (test/hermetic.test.ts).",
+ "allowed": [
+  {
+   "file": "src/backup.ts",
+   "kind": "store",
+   "match": ".copyFileSync(",
+   "why": "backup: copies committed log files into the backup's staging directory (a copy of the one log, r_backup)"
+  },
+  {
+   "file": "src/backup.ts",
+   "kind": "store",
+   "match": ".mkdtempSync(",
+   "why": "backup: its staging directory"
+  },
+  {
+   "file": "src/backup.ts",
+   "kind": "store",
+   "match": ".renameSync(",
+   "why": "backup: swaps the verified copy in as latest"
+  },
+  {
+   "file": "src/backup.ts",
+   "kind": "store",
+   "match": ".writeFileSync(",
+   "why": "backup: the copied index and backup.json"
+  },
+  {
+   "file": "src/cli.ts",
+   "kind": "queue",
+   "match": "setInterval(",
+   "why": "serve --backup-every: the backup schedule (r_backup), not a work queue"
+  },
+  {
+   "file": "src/client.ts",
+   "kind": "store",
+   "match": ".renameSync(",
+   "why": "checkpoint: writes a static COPY of the public feed for a dumb host (r_static_feed)"
+  },
+  {
+   "file": "src/client.ts",
+   "kind": "store",
+   "match": ".writeFileSync(",
+   "why": "checkpoint: the static copy's file"
+  },
+  {
+   "file": "src/client.ts",
+   "kind": "wire",
+   "match": "'content-type': 'application/json'",
+   "why": "the one wire format: JSON carrying signed batches"
+  },
+  {
+   "file": "src/http.ts",
+   "kind": "who",
+   "match": "Bearer",
+   "why": "EXCEPTION put to the owner: the operator bearer token stands for the node's OWN identity, for MCP clients that cannot sign requests; every other caller proves who by an identity signature"
+  },
+  {
+   "file": "src/http.ts",
+   "kind": "who",
+   "match": "headers.authorization",
+   "why": "reads that bearer token"
+  },
+  {
+   "file": "src/http.ts",
+   "kind": "who",
+   "match": "timingSafeEqual",
+   "why": "compares that bearer token in constant time"
+  },
+  {
+   "file": "src/http.ts",
+   "kind": "wire",
+   "match": "'content-type': 'application/json'",
+   "why": "the one wire format: JSON carrying signed batches"
+  },
+  {
+   "file": "src/httpsig.ts",
+   "kind": "who",
+   "match": "crypto.verify(",
+   "why": "RFC 9421: a request is signed by an identity key — the identity signature"
+  },
+  {
+   "file": "src/identity.ts",
+   "kind": "store",
+   "match": ".renameSync(",
+   "why": "the key file (0600), not data"
+  },
+  {
+   "file": "src/identity.ts",
+   "kind": "store",
+   "match": ".writeSync(",
+   "why": "the key file (0600), not data"
+  },
+  {
+   "file": "src/identity.ts",
+   "kind": "who",
+   "match": "crypto.verify(",
+   "why": "THE proof of who: identity signatures over batches, documents, attestations"
+  },
+  {
+   "file": "src/log.ts",
+   "kind": "store",
+   "match": ".renameSync(",
+   "why": "THE log: admitted signed batches and their index"
+  },
+  {
+   "file": "src/log.ts",
+   "kind": "store",
+   "match": ".writeFileSync(",
+   "why": "THE log (quarantine of a torn tail is part of it)"
+  },
+  {
+   "file": "src/log.ts",
+   "kind": "store",
+   "match": ".writeSync(",
+   "why": "THE log: admitted signed batches and their index"
+  },
+  {
+   "file": "src/node.ts",
+   "kind": "queue",
+   "match": "queue",
+   "why": "the admission serialiser: one promise chain so each admission sees the last one's head; not a store of work"
+  },
+  {
+   "file": "src/node.ts",
+   "kind": "store",
+   "match": ".renameSync(",
+   "why": "the engine snapshot cache (derived, discarded on mismatch, r_snapshot_is_cache)"
+  },
+  {
+   "file": "src/node.ts",
+   "kind": "store",
+   "match": ".writeSync(",
+   "why": "the operator token file (0600), a credential not data"
+  },
+  {
+   "file": "src/node.ts",
+   "kind": "who",
+   "match": "createHmac",
+   "why": "authenticates this node's own challenge nonces (stateless challenges); proves issuance, not who"
+  },
+  {
+   "file": "src/node.ts",
+   "kind": "who",
+   "match": "timingSafeEqual",
+   "why": "compares a challenge's HMAC"
+  },
+  {
+   "file": "src/ops.ts",
+   "kind": "store",
+   "match": ".writeFileSync(",
+   "why": "seal: writes a sealed envelope FILE for the user to carry (an output, not a store)"
+  },
+  {
+   "file": "executors/embedder/package.json",
+   "kind": "dependency",
+   "match": "@huggingface/transformers@3.7.0",
+   "why": "the embedder's learned model (r_semantic_search): runs a multilingual sentence encoder locally via ONNX. Pinned at 3.7.0 because its onnxruntime-node 1.21 still ships macOS x64 (4.x does not). Separate process and package; the core stays zero-deps"
+  },
+  {
+   "file": "src/lock.ts",
+   "kind": "store",
+   "match": ".writeFileSync(",
+   "why": "the data directory's lock: who holds it (pid, host, role, url), written whole into a temp file and linked into place (r_single_writer); not a store of facts"
+  },
+  {
+   "file": "src/lock.ts",
+   "kind": "store",
+   "match": ".renameSync(",
+   "why": "the data directory's lock: a serve adds the URL it listens at, replacing its own lock file whole (r_single_writer)"
+  },
+  {
+   "file": "src/oauth.ts",
+   "kind": "store",
+   "match": ".writeSync(",
+   "why": "r_mcp_oauth, put by the owner: the OAuth clients and grants, with token HASHES only, in <data>/oauth/state.json (0600); losing it revokes every grant and grants nothing"
+  },
+  {
+   "file": "src/oauth.ts",
+   "kind": "store",
+   "match": ".renameSync(",
+   "why": "writes that OAuth state atomically (temp file, fsync, rename, fsync of the directory), as the operator token is written"
+  },
+  {
+   "file": "src/oauth.ts",
+   "kind": "who",
+   "match": "Bearer",
+   "why": "r_mcp_oauth: an OAuth access token acts as the node's OWN identity at /mcp only, through a grant the owner approved with the operator secret and can revoke"
+  },
+  {
+   "file": "src/oauth.ts",
+   "kind": "who",
+   "match": "timingSafeEqual",
+   "why": "compares the operator secret typed on the authorize page, both sides hashed first, in constant time"
+  },
+  {
+   "file": "src/oauth.ts",
+   "kind": "wire",
+   "match": "'content-type': 'application/json'",
+   "why": "OAuth metadata, registration and token responses: JSON, as RFC 8414/7591/6749 require"
+  },
+  {
+   "file": "src/oauth.ts",
+   "kind": "wire",
+   "match": "'content-type': 'text/html; charset=utf-8'",
+   "why": "the authorize page: the owner's browser types the operator secret there (r_mcp_oauth)"
+  },
+  {
+   "file": "src/oauth.ts",
+   "kind": "who",
+   "match": "headers['x-real-ip']",
+   "why": "r_oauth_lockout: the source address wrong secrets are counted against, as reported by a proxy on this machine; trusted only when the TCP peer is loopback, and never proof of who"
+  },
+  {
+   "file": "src/oauth.ts",
+   "kind": "who",
+   "match": "headers['x-forwarded-for']",
+   "why": "r_oauth_lockout: the source address wrong secrets are counted against, as reported by a proxy on this machine; trusted only when the TCP peer is loopback, and never proof of who"
+  },
+  {
+   "file": "src/identity.ts",
+   "kind": "who",
+   "match": "createHmac",
+   "why": "session keys (r_session_identity) are DERIVED from the owner's key and a grant by HMAC — key derivation, not a check of who someone is; nothing is stored"
+  },
+  {
+   "file": "src/http.ts",
+   "kind": "wire",
+   "match": "'content-type': 'text/event-stream'",
+   "why": "subscribe (r_subscribe): a literal's frames as server-sent events, each frame the same JSON an ask answers with"
+  },
+  {
+   "file": "src/http.ts",
+   "kind": "wire",
+   "match": "'content-type': 'text/html; charset=utf-8'",
+   "why": "a view's page (r_subscribe): one static page that opens the view's event stream"
+  },
+  {
+   "file": "src/view.ts",
+   "kind": "who",
+   "match": "Bearer",
+   "why": "a view's page sends the reader's operator token as the same bearer the node checks (callerOf); it checks nothing itself"
+  },
+  {
+   "file": "src/http.ts",
+   "kind": "wire",
+   "match": "text/event-stream",
+   "why": "subscribe (r_subscribe): a reader that accepts server-sent events is sent its frames as a stream; the same frames, the same JSON"
+  },
+  {
+   "file": "src/ops.ts",
+   "kind": "wire",
+   "match": "text/event-stream",
+   "why": "subscribe and view say how their stream is asked for (r_subscribe); the stream itself is http.ts's"
+  },
+  {
+   "file": "src/view.ts",
+   "kind": "wire",
+   "match": "text/event-stream",
+   "why": "a view's page asks its own path as an event stream (r_subscribe)"
+  },
+  {
+   "file": "src/viewlink.ts",
+   "kind": "who",
+   "match": "crypto.verify(",
+   "why": "a view link (r_view_link): an Ed25519 signature by the reader's own identity key, made ahead of the request because a browser cannot sign one; for one view on one node until a time"
+  },
+  {
+   "file": "src/code.ts",
+   "kind": "queue",
+   "match": "queue",
+   "why": "code: the edits of the watched directory taken one at a time, in the order the files changed (an engine takes one edit at once)"
+  },
+  {
+   "file": "src/code.ts",
+   "kind": "store",
+   "match": ".mkdtempSync(",
+   "why": "code: throwaway directories for the engine's program list, the corpus it settles and the scanner's output; the engine's own, never the node's store"
+  },
+  {
+   "file": "src/code.ts",
+   "kind": "store",
+   "match": ".writeFileSync(",
+   "why": "code: the engine's program list and the corpus text it settles, in a throwaway directory"
+  },
+  {
+   "file": "src/hooks.ts",
+   "kind": "who",
+   "match": "createHmac",
+   "why": "hooks (r_hooks): an event from outside proves itself by its hook's shared secret, the only way a sender that holds no FKTS key can"
+  },
+  {
+   "file": "src/hooks.ts",
+   "kind": "who",
+   "match": "timingSafeEqual",
+   "why": "hooks (r_hooks): an event from outside proves itself by its hook's shared secret, the only way a sender that holds no FKTS key can (compared in constant time)"
+  },
+  {
+   "file": "src/hooks.ts",
+   "kind": "who",
+   "match": "headers['x-github-delivery']",
+   "why": "hooks: the sender's delivery id names the event (a fact's source), it proves nothing"
+  },
+  {
+   "file": "src/hooks.ts",
+   "kind": "who",
+   "match": "headers['x-github-event']",
+   "why": "hooks: the sender's event kind is the fact's target, it proves nothing"
+  }
+ ]
+}
