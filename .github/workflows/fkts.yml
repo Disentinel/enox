@@ -15,7 +15,7 @@ permissions: { contents: read }
 env:
   ROFL_REPO: Disentinel/rofl
   # the source of the engine FKTS ships with (fkts/package.json), whose notebook reader spec/ is checked by
-  ROFL_REF: rofl-nb-2.1.0
+  ROFL_REF: rofl-nb-2.2.0
   # mutant shards cut once by `plan`, dealt out over the matrix of `mutants`: SHARDS / JOBS run at once on a job
   SHARDS: 18
   JOBS: 6

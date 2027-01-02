@@ -129,7 +129,7 @@ This is an early, working protocol implementation, not turnkey production softwa
 - **Federation** — the URI scheme and per-node references are in place; hardened discovery,
   auth, and consistency across many nodes are still maturing.
 - **`fkts/`** — in daily use on one personal node; the engine is pinned to `@grafema/rofl`
-  2.1.0. Run from a checkout: there is no npm package or image yet.
+  2.2.0. Run from a checkout: there is no npm package or image yet.
 - **`org-node/`** — multi-tenant node is **WIP**: being rebuilt on a shared core and does
   not yet have the share/artifact transfer layer that `personal-node/` ships.
 
