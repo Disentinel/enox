@@ -269,19 +269,13 @@
    "file": "src/code.ts",
    "kind": "queue",
    "match": "queue",
-   "why": "code: the edits of the watched directory taken one at a time, in the order the files changed (an engine takes one edit at once)"
-  },
-  {
-   "file": "src/code.ts",
-   "kind": "store",
-   "match": ".mkdtempSync(",
-   "why": "code: throwaway directories for the engine's program list, the corpus it settles and the scanner's output; the engine's own, never the node's store"
+   "why": "code: the questions over the watched directory asked one round at a time, so that rows come and go in the order the files changed"
   },
   {
    "file": "src/code.ts",
    "kind": "store",
    "match": ".writeFileSync(",
-   "why": "code: the engine's program list and the corpus text it settles, in a throwaway directory"
+   "why": "code: the world file the engine is asked by, in a directory of its own beside the log; written anew at each start, never the node's store"
   },
   {
    "file": "src/hooks.ts",

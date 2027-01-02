@@ -4,12 +4,12 @@
 // red(P, X) holds N rows (N pages show a superseded version); one batch of
 // one fact adds one more. Measured: the batch's admission, and the time from
 // sending it to the delta frame arriving over SSE — against a fresh ask of
-// the same literal, which is the cost of answering it whole. Then 100
-// subscribers of the one literal: what the node holds for them, and one
+// the same literal, which is the cost of answering it whole. Then the
+// most subscriptions a reader may hold of the one literal: what the node holds for them, and one
 // batch's frame to all of them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FktsNode } from '../../src/node.ts';
+import { FktsNode, MAX_STREAMS_PER_READER } from '../../src/node.ts';
 import { createServer, listen } from '../../src/http.ts';
 import { LocalIdentity } from '../../src/identity.ts';
 import type { Fact } from '../../src/facts.ts';
@@ -17,6 +17,7 @@ import type { Frame } from '../../src/subscribe.ts';
 import { DAY, T0, tmpDir } from '../helpers.ts';
 
 const SAMPLES = 5;
+const MORE = MAX_STREAMS_PER_READER - 1;
 const median = (xs: number[]) => xs.slice().sort((x, y) => x - y)[Math.floor(xs.length / 2)]!;
 const f = (source: string, relation: string, target: string, perspective = 'scanner'): Fact => ({ source, relation, target, perspective, confidence: 1 });
 const RULES = [
@@ -60,7 +61,7 @@ async function stream(url: string, token: string): Promise<{ frames: { at: numbe
   };
 }
 
-test('one fact\'s batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch', async () => {
+test('one fact\'s batch reaches a subscriber of a literal of N rows in time flat in N; a reader\'s subscriptions share one watch', async () => {
   const say = (l: string) => process.stdout.write(`${l}\n`);
   const latency: Record<number, number> = {};
   for (const N of [10, 10_000, 100_000]) {
@@ -100,7 +101,7 @@ test('one fact\'s batch reaches a subscriber of a literal of N rows in time flat
       say(`N=${N}: batch→SSE frame median ${median(toFrame).toFixed(1)} ms (admission ${median(admit).toFixed(1)} ms); a fresh ask of red(P, X) ${askMs.toFixed(1)} ms`);
 
       if (N === 10_000) {
-        // 100 subscribers of the one literal, in the node itself (no HTTP, so
+        // The rest of what the reader may hold, in the node itself (no HTTP, so
         // the heap measured is the node's): what they hold once their full
         // frames are sent, and one batch's frame to all of them.
         const gc = (globalThis as { gc?: () => void }).gc;
@@ -108,13 +109,13 @@ test('one fact\'s batch reaches a subscriber of a literal of N rows in time flat
         const before = process.memoryUsage().heapUsed;
         const got: number[] = [];
         const ends = [];
-        for (let i = 0; i < 100; i++) ends.push(await node.subscribe('red(P, X)', node.identity!.name, (fr) => { if (fr.kind === 'delta') got.push(performance.now()); }));
+        for (let i = 0; i < MORE; i++) ends.push(await node.subscribe('red(P, X)', node.identity!.name, (fr) => { if (fr.kind === 'delta') got.push(performance.now()); }));
         gc?.(); gc?.();
         const held = process.memoryUsage().heapUsed - before;
         const a = performance.now();
         await node.assertAsSelf([f('newer', 'shows', 'login@v1')]);
-        assert.equal(got.length, 100);
-        say(`100 subscribers of red(P, X) at N=${N}: node heap held after their full frames ${(held / 1024).toFixed(0)} KiB${gc ? '' : ' (no --expose-gc: not collected)'}, ${(held / 100 / 1024).toFixed(1)} KiB each; one batch to all 100 in ${(Math.max(...got) - a).toFixed(1)} ms`);
+        assert.equal(got.length, MORE);
+        say(`${MORE} subscribers of red(P, X) at N=${N}: node heap held after their full frames ${(held / 1024).toFixed(0)} KiB${gc ? '' : ' (no --expose-gc: not collected)'}, ${(held / MORE / 1024).toFixed(1)} KiB each; one batch to all of them in ${(Math.max(...got) - a).toFixed(1)} ms`);
         for (const e of ends) await e();
       }
       s.close();

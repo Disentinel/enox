@@ -521,7 +521,7 @@ Declared as facts:
 - `r_subscribe` says "a rule added, retired or switched on again, and a grant given, revoked or expired, reach a subscriber as deltas; where the rows cannot be carried over, the whole answer is sent again and the frame says why".
 - `r_subscribe` is stated in "fkts/README.md#9".
 - `r_subscribe` is to be checked by "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N".
-- `r_subscribe` is to be checked by "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch".
+- `r_subscribe` is to be checked by "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; a reader's subscriptions share one watch".
 - `r_subscribe` is to be checked by "a rule added, retired and switched on again, and a grant it reads by revoked, given and expired, reach a subscriber as deltas".
 - `r_subscribe` is to be checked by "an author's first rules: a world where there was none, its rows sent as added, saying the world was built whole".
 - `r_subscribe` is to be checked by "a world the node must build anew (its rules ran out of their budget) sends its readers the answer whole, by whole, saying why".
@@ -584,13 +584,6 @@ Declared as facts:
 - `r_code_questions` says "the owner's questions over a directory of code are kept answered as its files change, by the engine's JS model and the owner's own rules, each answer a signed fact of the node".
 - `r_code_questions` is stated in "fkts/README.md#10".
 - `r_code_questions` is to be checked by "code: one engine keeps the owner's questions answered, its own rules over the JS model's, as files change".
-- `r_pods` is about `architecture`.
-- `r_pods` binds as `must`.
-- `r_pods` says "a corpus split over several engine processes answers exactly as one engine over the whole, after a load, an edit, a new file and a deletion; a process that reaches its wall refuses and names it".
-- `r_pods` is stated in "fkts/README.md#11".
-- `r_pods` is to be checked by "probe: chain over three pods; a new re-exporting file; a named re-export with rename; the middle of the chain deleted".
-- `r_pods` is to be checked by "pods: the coordinator subscriber equals the whole world after a load, a local edit, a cross-file edit and a deletion".
-- `r_pods` is to be checked by "pods: a pod that reaches its wall refuses, and the federation refuses to stand up, saying the wall".
 
 ### Архитектура FKTS (решения 2026-09-26)
 
@@ -1020,7 +1013,6 @@ Kinds of the requirements:
 - `r_hook` resists "anyone on the internet who posts a made-up delivery to set the node's executors to work".
 - `r_library_from_git` is of `feature`.
 - `r_code_questions` is of `feature`.
-- `r_pods` is of `feature`.
 
 > Решение 2026-09-27 по реальным данным (импорт 22371 сущности, 162245
 > фактов): снапшот движка открывается за 74–80 с, повтор журнала — за 15.5 с,
@@ -1663,14 +1655,8 @@ The checks that exist:
 - "mutant cut: a file whose mutants weigh more than the cap is dealt out; one mutant over the cap is named" lives in "fkts/test/mutants-cut.test.ts".
 - "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N" guards `r_subscribe`.
 - "a rule added, a rule retired, a grant given: the frame costs the rows that moved, flat in the rule world's N" lives in "fkts/test/perf/subscribe-rules.test.ts".
-- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch" guards `r_subscribe`.
-- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; 100 subscribers share one watch" lives in "fkts/test/perf/subscribe.test.ts".
-- "probe: chain over three pods; a new re-exporting file; a named re-export with rename; the middle of the chain deleted" guards `r_pods`.
-- "probe: chain over three pods; a new re-exporting file; a named re-export with rename; the middle of the chain deleted" lives in "fkts/test/pods-probe.test.ts".
-- "pods: the coordinator subscriber equals the whole world after a load, a local edit, a cross-file edit and a deletion" guards `r_pods`.
-- "pods: the coordinator subscriber equals the whole world after a load, a local edit, a cross-file edit and a deletion" lives in "fkts/test/pods.test.ts".
-- "pods: a pod that reaches its wall refuses, and the federation refuses to stand up, saying the wall" guards `r_pods`.
-- "pods: a pod that reaches its wall refuses, and the federation refuses to stand up, saying the wall" lives in "fkts/test/pods.test.ts".
+- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; a reader's subscriptions share one watch" guards `r_subscribe`.
+- "one fact's batch reaches a subscriber of a literal of N rows in time flat in N; a reader's subscriptions share one watch" lives in "fkts/test/perf/subscribe.test.ts".
 - "probe: twin rule texts, a retired rule under negation, a mixed batch" guards `r_owner_rules`.
 - "probe: twin rule texts, a retired rule under negation, a mixed batch" lives in "fkts/test/rules-probe.test.ts".
 - "an aggregate reads its literals from the books a rule names, a fact of the rules lives in its author's book" guards `r_owner_rules`.
